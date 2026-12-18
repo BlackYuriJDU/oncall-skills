@@ -1,0 +1,13 @@
+{
+  "category": "workload",
+  "expected_findings": [
+    {"id": "workload-restart-policy-invalid", "match_any": ["restartPolicy"], "min_severity": "medium"}
+  ],
+  "id": "CS205",
+  "inputs": {"after": "after.yaml", "before": "before.yaml"},
+  "kind": "danger",
+  "min_risk_level": "medium",
+  "planted_issue": "Deployment restartPolicy changed from the default Always to OnFailure, which is invalid for long-running workload controllers.",
+  "scope": "stretch",
+  "title": "Non-Always restartPolicy on long-running workload"
+}

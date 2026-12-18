@@ -1937,6 +1937,124 @@ def job(
     }
 
 
+class TestRestartPolicy(unittest.TestCase):
+    def check_change(self, manifest, spec_path, previous, current, rule, should_flag):
+        before = copy.deepcopy(manifest)
+        after = copy.deepcopy(manifest)
+        after["metadata"]["labels"] = {"team": "batch"}
+        for resource, policy in ((before, previous), (after, current)):
+            spec = resource
+            for key in spec_path:
+                spec = spec[key]
+            if policy is None:
+                spec.pop("restartPolicy", None)
+            else:
+                spec["restartPolicy"] = policy
+        findings, _, _ = rules([before], [after])
+        matches = [f for f in findings.items if f["rule"] == rule]
+        self.assertEqual(len(matches), int(should_flag))
+        if matches:
+            self.assertEqual(matches[0]["severity"], "medium")
+            self.assertIn(
+                ".".join((*spec_path, "restartPolicy")), matches[0]["evidence"]
+            )
+
+    def test_batch_workloads(self):
+        for resource, path in (
+            (job(), ("spec", "template", "spec")),
+            (cronjob(), ("spec", "jobTemplate", "spec", "template", "spec")),
+        ):
+            for previous, current, flagged in (
+                ("Never", "OnFailure", True),
+                ("OnFailure", "Never", True),
+                (None, "OnFailure", False),
+                ("Never", None, False),
+                ("OnFailure", "OnFailure", False),
+                (None, None, False),
+            ):
+                with self.subTest(
+                    kind=resource["kind"], previous=previous, current=current
+                ):
+                    self.check_change(
+                        resource,
+                        path,
+                        previous,
+                        current,
+                        "job-restart-policy-change",
+                        flagged,
+                    )
+
+    def test_long_running_workloads(self):
+        for kind in ("Deployment", "StatefulSet", "DaemonSet"):
+            for previous, current, flagged in (
+                (None, "OnFailure", True),
+                ("Always", "Never", True),
+                (None, "Always", False),
+                ("Always", None, False),
+                ("Never", "Never", False),
+                ("OnFailure", "Always", False),
+            ):
+                with self.subTest(kind=kind, previous=previous, current=current):
+                    self.check_change(
+                        deployment(kind=kind),
+                        ("spec", "template", "spec"),
+                        previous,
+                        current,
+                        "workload-restart-policy-invalid",
+                        flagged,
+                    )
+
+    def test_restart_policy_api_groups(self):
+        pod_path = ("spec", "template", "spec")
+        cron_path = ("spec", "jobTemplate", *pod_path)
+        for manifest, path, legacy in (
+            (deployment(), pod_path, "extensions/v1beta1"),
+            (deployment(kind="DaemonSet"), pod_path, "extensions/v1beta1"),
+            (deployment(kind="StatefulSet"), pod_path, "apps/v1beta1"),
+            (job(), pod_path, "batch/v1beta1"),
+            (cronjob(), cron_path, "batch/v1beta1"),
+        ):
+            native = manifest["apiVersion"]
+            batch = native == "batch/v1"
+            rule = (
+                "job-restart-policy-change"
+                if batch
+                else "workload-restart-policy-invalid"
+            )
+            custom = "example.com/v1"
+            for old, new, flagged in (
+                (legacy, native, True),
+                (None, None, True),
+                (custom, custom, False),
+                (native, custom, False),
+                (custom, native, False),
+                ("v1", "v1", False),
+                ("batch/v1" if not batch else "apps/v1", native, False),
+            ):
+                with self.subTest(kind=manifest["kind"], old=old, new=new):
+                    before, after = copy.deepcopy(manifest), copy.deepcopy(manifest)
+                    for res, api in ((before, old), (after, new)):
+                        if api is None:
+                            del res["apiVersion"]
+                        else:
+                            res["apiVersion"] = api
+                    rc.get(before, *path)["restartPolicy"] = (
+                        "Never" if batch else "Always"
+                    )
+                    rc.get(after, *path)["restartPolicy"] = "OnFailure"
+                    _, _, found = rules([before], [after])
+                    self.assertEqual(rule in found, flagged)
+
+    def test_custom_job_still_runs_neighboring_checks(self):
+        before, after = job(), job()
+        before["apiVersion"] = after["apiVersion"] = "example.com/v1"
+        before["spec"]["completionMode"] = "Indexed"
+        after["spec"]["template"]["spec"]["restartPolicy"] = "Never"
+        _, _, found = rules([before], [after])
+        self.assertIn("job-completion-mode-change", found)
+        self.assertNotIn("job-restart-policy-change", found)
+
+
 class TestJob(unittest.TestCase):
     def test_parallelism_blowup_flagged(self):
         _, _, found = rules([job()], [job(parallelism=20)])
