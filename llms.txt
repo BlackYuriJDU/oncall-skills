@@ -1,0 +1,32 @@
+# oncall-skills
+
+> SRE and on-call Claude Code skills for change safety and incident response. Nine production-engineering skills for coding agents, each with a deterministic check the agent runs: change safety, alert triage, deploy correlation, rollback calls, error budgets, capacity, incident comms, on-call handover, and blameless postmortems. Python 3 standard library only, read-only, and a human approves every write.
+
+Install the flagship skill with: `npx skills add aniketatgithub/oncall-skills --skill change-safety -a claude-code`
+
+## Docs
+
+- [README](https://github.com/aniketatgithub/oncall-skills/blob/main/README.md): install commands, the nine skills, design rules, and FAQ.
+- [Worked examples](https://github.com/aniketatgithub/oncall-skills/blob/main/docs/examples.md): end-to-end runs with real output.
+- [GitHub Action](https://github.com/aniketatgithub/oncall-skills/blob/main/docs/github-action.md): run the change-safety check as a CI gate.
+- [pre-commit hook](https://github.com/aniketatgithub/oncall-skills/blob/main/docs/pre-commit.md): run the check locally before commit.
+- [Comparison](https://github.com/aniketatgithub/oncall-skills/blob/main/docs/comparison.md): executable checks compared with prose-only skill packs.
+- [Troubleshooting](https://github.com/aniketatgithub/oncall-skills/blob/main/docs/troubleshooting.md): common install and usage problems.
+
+## Skills
+
+- [change-safety](https://github.com/aniketatgithub/oncall-skills/blob/main/skills/change-safety/SKILL.md): review a production change before it ships, with a CI gate.
+- [alert-triage](https://github.com/aniketatgithub/oncall-skills/blob/main/skills/alert-triage/SKILL.md): decide whether a firing alert should page, be watched, or be treated as noise.
+- [deploy-correlation](https://github.com/aniketatgithub/oncall-skills/blob/main/skills/deploy-correlation/SKILL.md): check whether a regression lines up with a deploy.
+- [rollback-call](https://github.com/aniketatgithub/oncall-skills/blob/main/skills/rollback-call/SKILL.md): decide whether to roll back, fix forward, or hold.
+- [error-budget-check](https://github.com/aniketatgithub/oncall-skills/blob/main/skills/error-budget-check/SKILL.md): check burn rate before deciding on a deploy freeze.
+- [capacity-check](https://github.com/aniketatgithub/oncall-skills/blob/main/skills/capacity-check/SKILL.md): check headroom and days to saturation before a launch or traffic shift.
+- [incident-comms](https://github.com/aniketatgithub/oncall-skills/blob/main/skills/incident-comms/SKILL.md): check an incident update for impact, status, and next update time.
+- [on-call-handover](https://github.com/aniketatgithub/oncall-skills/blob/main/skills/on-call-handover/SKILL.md): check a handover note for watch items, check times, and thresholds.
+- [blameless-postmortem](https://github.com/aniketatgithub/oncall-skills/blob/main/skills/blameless-postmortem/SKILL.md): check a postmortem for sections, owners, dates, and blame language.
+
+## Evals and spec
+
+- [Evals](https://github.com/aniketatgithub/oncall-skills/blob/main/evals/EVALS.md): published eval results and known limits.
+- [ONCALL.md spec](https://github.com/aniketatgithub/oncall-skills/blob/main/spec/ONCALL.md): a convention for the file an agent or a tired human reads first during an incident.
+- [Contributing](https://github.com/aniketatgithub/oncall-skills/blob/main/CONTRIBUTING.md): how to add rules, scenarios, and skills.

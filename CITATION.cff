@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use oncall-skills, please cite it using the metadata below."
+title: "oncall-skills: SRE and on-call Claude Code skills for change safety and incident response"
+abstract: "Nine production-engineering skills for coding agents, covering change safety, alert triage, deploy correlation, rollback calls, error budgets, capacity, incident comms, on-call handover, and blameless postmortems. Every skill ships a deterministic check the agent runs. Python 3 standard library only, read-only, with a human approving every write."
+type: software
+authors:
+  - family-names: "Tikariha"
+    given-names: "Aniket Kumar"
+    alias: "aniketatgithub"
+repository-code: "https://github.com/aniketatgithub/oncall-skills"
+url: "https://github.com/aniketatgithub/oncall-skills"
+license: MIT
+version: "0.5.1"
+keywords:
+  - sre
+  - on-call
+  - claude-code
+  - change-safety
+  - incident-response
+  - production-engineering
+  - kubernetes
