@@ -14,5 +14,5 @@ kind: PriorityClass
 metadata:
   name: high-priority
 value: 1000
-preemptionPolicy: Never
+preemptionPolicy: PreemptLowerPriority
 globalDefault: true

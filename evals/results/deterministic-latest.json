@@ -1,6 +1,6 @@
 {
   "eval_type": "deterministic-check",
-  "generated_at": "2026-12-18T03:19:25Z",
+  "generated_at": "2026-12-19T01:35:35Z",
   "checker": "skills/change-safety/scripts/risk_check.py",
   "checker_present": true,
   "status": "measured",

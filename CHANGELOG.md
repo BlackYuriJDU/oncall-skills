@@ -11,6 +11,14 @@ measured values at each release, reproducible with
 
 ### Added
 
+- Change-safety rules `hpa-scale-down-stabilization-raised`
+  (medium; issue #210, PR #212), `priorityclass-preemption-reenabled`
+  (medium; issue #211, PR #213: `preemptionPolicy` `Never` ->
+  `PreemptLowerPriority`/unset), `job-restart-policy-change` and
+  `workload-restart-policy-invalid` (medium; issue #70, PR #214).
+  Eval scenario CS205; safe control CS86 no longer treats restoring
+  preemption as safe. 296 named rules, 205/205 eval scenarios,
+  0/88 false positives, 621 unit tests.
 - Change-safety rules `hpa-scale-down-select-policy-disabled`
   (medium; issue #208: HPA `spec.behavior.scaleDown.selectPolicy`
   set to `Disabled` from `Max`/`Min`/unset, unset counting as `Max`,
@@ -18,8 +26,7 @@ measured values at each release, reproducible with
   `priorityclass-value-raised` (medium; issue #209: PriorityClass
   `value` raised by 10x or more and by at least 1000, so pods on
   the class can preempt lower-priority workloads cluster-wide).
-  Eval scenarios CS203/CS204: 292 named rules, 204/204 eval
-  scenarios, 0/88 false positives, 613 unit tests.
+  Eval scenarios CS203/CS204.
 - Change-safety rules `namespace-psa-warn-audit-version-downgraded`
   (medium; issue #206: a matched Namespace's Pod Security
   `warn-version`/`audit-version` pinned to an older profile revision
