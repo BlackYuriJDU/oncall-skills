@@ -6114,6 +6114,15 @@ def _check_argocd_application(F, before, after, label):
                 )
 
 
+def _restart_policy_api_matches(res, groups):
+    api_version = res.get("apiVersion")
+    if api_version is None:  # The checker also accepts partial manifests.
+        return True
+    if not isinstance(api_version, str) or "/" not in api_version:
+        return False
+    return api_version.split("/", 1)[0] in groups
+
+
 def _job_spec(res):
     """(spec dict, field path prefix) for a Job or a CronJob's jobTemplate."""
     if res.get("kind") == "Job":
@@ -6239,6 +6248,25 @@ def _check_job(F, before, after, label):
             "Keep the TTL long enough to debug a failed run, or ship "
             "job logs somewhere durable before shortening it.",
         )
+    b_restart = get(bspec, "template", "spec", "restartPolicy")
+    a_restart = get(aspec, "template", "spec", "restartPolicy")
+    if (
+        b_restart in ("Never", "OnFailure")
+        and a_restart in ("Never", "OnFailure")
+        and b_restart != a_restart
+        and _restart_policy_api_matches(before, ("batch",))
+        and _restart_policy_api_matches(after, ("batch",))
+    ):
+        F.add(
+            "job-restart-policy-change",
+            "medium",
+            label,
+            "%s %s.template.spec.restartPolicy: %s -> %s"
+            % (label, path, b_restart, a_restart),
+            "OnFailure can restart a failed container in the same pod. Never leaves a failed pod for the Job controller to replace, changing retry accounting.",
+            "Confirm how the job handles retries and partial work before switching policies.",
+        )
+
     # completionMode defaults to NonIndexed when unset.
     b_cm_raw = bspec.get("completionMode")
     a_cm_raw = aspec.get("completionMode")
@@ -7484,6 +7512,28 @@ def _check_app_config(F, before, after, label):
             )
 
 
+def _check_workload_restart_policy(F, before, after, label):
+    if before.get("kind") not in ("Deployment", "StatefulSet", "DaemonSet"):
+        return
+    if not all(
+        _restart_policy_api_matches(res, ("apps", "extensions"))
+        for res in (before, after)
+    ):
+        return
+    b_policy = get(before, "spec", "template", "spec", "restartPolicy")
+    a_policy = get(after, "spec", "template", "spec", "restartPolicy")
+    if a_policy != "Always" and a_policy is not None and a_policy != b_policy:
+        F.add(
+            "workload-restart-policy-invalid",
+            "medium",
+            label,
+            "%s spec.template.spec.restartPolicy: %s -> %s"
+            % (label, b_policy or "unset (defaults to Always)", a_policy),
+            "Deployments, StatefulSets, and DaemonSets require restartPolicy Always. A non-Always value makes the manifest invalid and signals that a Job policy was copied into a long-running workload.",
+            "Use restartPolicy Always or keep the field omitted for these workload kinds.",
+        )
+
+
 def compare_pair(F, before, after):
     label = res_label(after)
     _check_replicas(F, before, after, label)
@@ -7512,6 +7562,7 @@ def compare_pair(F, before, after):
     _check_networkpolicy(F, before, after, label)
     _check_cronjob(F, before, after, label)
     _check_job(F, before, after, label)
+    _check_workload_restart_policy(F, before, after, label)
     _check_service_account(F, before, after, label)
     _check_resource_quota(F, before, after, label)
     _check_limit_range(F, before, after, label)

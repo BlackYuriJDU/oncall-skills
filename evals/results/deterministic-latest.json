@@ -1,15 +1,15 @@
 {
   "eval_type": "deterministic-check",
-  "generated_at": "2026-12-18T00:42:58Z",
+  "generated_at": "2026-12-18T03:19:25Z",
   "checker": "skills/change-safety/scripts/risk_check.py",
   "checker_present": true,
   "status": "measured",
   "summary": {
-    "scenarios_total": 204,
-    "scenarios_ran": 204,
+    "scenarios_total": 205,
+    "scenarios_ran": 205,
     "scenarios_pending": 0,
     "scenarios_error": 0,
-    "danger_scenarios_ran": 116,
+    "danger_scenarios_ran": 117,
     "safe_scenarios_ran": 88,
     "core": {
       "expected_findings_total": 15,
@@ -17,18 +17,18 @@
       "detection_rate": 1.0
     },
     "stretch": {
-      "expected_findings_total": 219,
-      "expected_findings_detected": 219,
+      "expected_findings_total": 220,
+      "expected_findings_detected": 220,
       "detection_rate": 1.0
     },
     "all_danger": {
-      "expected_findings_total": 234,
-      "expected_findings_detected": 234,
+      "expected_findings_total": 235,
+      "expected_findings_detected": 235,
       "detection_rate": 1.0
     },
     "safe_scenarios_with_false_positives": 0,
     "false_positive_rate": 0.0,
-    "scenarios_passed": 204,
+    "scenarios_passed": 205,
     "scenarios_failed": 0
   },
   "results": [
@@ -2521,6 +2521,26 @@
       "false_positives": [],
       "unmatched_findings": [],
       "findings_count": 0
+    },
+    {
+      "id": "CS205",
+      "title": "Non-Always restartPolicy on long-running workload",
+      "kind": "danger",
+      "scope": "stretch",
+      "category": "workload",
+      "status": "pass",
+      "risk_level": "medium",
+      "risk_level_ok": true,
+      "detected": [
+        {
+          "expected_id": "workload-restart-policy-invalid",
+          "matched_finding": "workload-restart-policy-invalid"
+        }
+      ],
+      "missed": [],
+      "false_positives": [],
+      "unmatched_findings": [],
+      "findings_count": 1
     },
     {
       "id": "CS21",
