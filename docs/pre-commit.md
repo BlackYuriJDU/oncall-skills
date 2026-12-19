@@ -29,8 +29,8 @@ nothing is staged, e.g. `pre-commit run --all-files`, the working
 tree against `HEAD`) and runs the change-safety checker over it:
 296 named rules over Kubernetes manifests, plan text (destructive
 DDL, Terraform destroys), app-config diffs, and GitHub Actions
-workflow diffs. Accuracy is published, not promised: 205/205 eval
-scenarios, 0/88 false positives on safe controls — see
+workflow diffs. Accuracy is published, not promised: 207/207 eval
+scenarios, 0/89 false positives on safe controls — see
 [evals/EVALS.md](../evals/EVALS.md).
 
 Example failure output:

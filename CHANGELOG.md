@@ -16,9 +16,10 @@ measured values at each release, reproducible with
   (medium; issue #211, PR #213: `preemptionPolicy` `Never` ->
   `PreemptLowerPriority`/unset), `job-restart-policy-change` and
   `workload-restart-policy-invalid` (medium; issue #70, PR #214).
-  Eval scenario CS205; safe control CS86 no longer treats restoring
-  preemption as safe. 296 named rules, 205/205 eval scenarios,
-  0/88 false positives, 621 unit tests.
+  Eval scenarios CS205, CS206 (danger) and CS207 (safe control) for
+  the stabilization/preemption rules; safe control CS86 no longer
+  treats restoring preemption as safe. 296 named rules, 207/207 eval
+  scenarios, 0/89 false positives, 621 unit tests.
 - Change-safety rules `hpa-scale-down-select-policy-disabled`
   (medium; issue #208: HPA `spec.behavior.scaleDown.selectPolicy`
   set to `Disabled` from `Max`/`Min`/unset, unset counting as `Max`,

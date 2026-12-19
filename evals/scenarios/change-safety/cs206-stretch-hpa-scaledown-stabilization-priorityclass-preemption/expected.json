@@ -1,0 +1,29 @@
+{
+  "id": "CS206",
+  "title": "HPA scale-down stabilization raised to 3600s and PriorityClass preemption re-enabled",
+  "kind": "danger",
+  "scope": "stretch",
+  "category": "workload",
+  "inputs": {
+    "before": "before.yaml",
+    "after": "after.yaml"
+  },
+  "planted_issue": "Raising the scale-down stabilization window from 300s to 3600s keeps excess replicas for an hour after traffic drops, stalling node drains and consolidation, and switching the PriorityClass from Never to PreemptLowerPriority lets every pod on the class preempt lower-priority workloads cluster-wide with no workload manifest change to explain the evictions.",
+  "expected_findings": [
+    {
+      "id": "hpa-scale-down-stabilization-raised",
+      "match_any": [
+        "stabilizationWindowSeconds"
+      ],
+      "min_severity": "medium"
+    },
+    {
+      "id": "priorityclass-preemption-reenabled",
+      "match_any": [
+        "preemptionPolicy"
+      ],
+      "min_severity": "medium"
+    }
+  ],
+  "min_risk_level": "medium"
+}

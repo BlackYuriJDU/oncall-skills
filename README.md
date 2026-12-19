@@ -18,7 +18,7 @@ Start with `change-safety`, the flagship. Then ask your agent:
 - *"This alert is firing. Page, watch, or noise?"*
 - *"Errors started at 14:03. Was it the deploy? Should we roll back?"*
 
-Measured results: the change-safety checker passes **205/205 published eval scenarios** (15/15 core findings, 220/220 stretch findings, **0/88 false positives** on safe controls), and **621 unit tests** run in CI. Known limits are published in [evals/EVALS.md](evals/EVALS.md). Reproduce with `python3 evals/run_evals.py`.
+Measured results: the change-safety checker passes **207/207 published eval scenarios** (15/15 core findings, 222/222 stretch findings, **0/89 false positives** on safe controls), and **621 unit tests** run in CI. Known limits are published in [evals/EVALS.md](evals/EVALS.md). Reproduce with `python3 evals/run_evals.py`.
 
 Listed in [Build with Claude](https://github.com/davepoon/buildwithclaude) and on [skills.sh](https://skills.sh/aniketatgithub/oncall-skills).
 
@@ -28,7 +28,7 @@ Same dangerous manifest change, two reviews: replicas 6 → 0, wildcard RBAC ver
 |---|---|
 | The verdict is the model's opinion that run. It may flag the change, skim it, or approve it, and a re-run can disagree | `risk_level: critical`, `gate: stop-human-approval-required` |
 | Nothing blocks the merge: no exit code, nothing for CI to gate on | **13 findings**, incl. `rbac-wildcard-added` and `replicas-to-zero` (critical), `configmap-key-removed`, `pdb-deleted` (high) |
-| Accuracy is unmeasured, so you find out what it misses in production | `exit=2` under `--fail-on high`; accuracy published: 205/205 eval scenarios, 0/88 false positives |
+| Accuracy is unmeasured, so you find out what it misses in production | `exit=2` under `--fail-on high`; accuracy published: 207/207 eval scenarios, 0/89 false positives |
 
 ![Terminal demo: change-safety flags a dangerous manifest change as critical with 13 findings and exit code 2](docs/demo.gif)
 

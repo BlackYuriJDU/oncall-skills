@@ -1,34 +1,34 @@
 {
   "eval_type": "deterministic-check",
-  "generated_at": "2026-12-19T01:35:35Z",
+  "generated_at": "2026-12-19T01:40:12Z",
   "checker": "skills/change-safety/scripts/risk_check.py",
   "checker_present": true,
   "status": "measured",
   "summary": {
-    "scenarios_total": 205,
-    "scenarios_ran": 205,
+    "scenarios_total": 207,
+    "scenarios_ran": 207,
     "scenarios_pending": 0,
     "scenarios_error": 0,
-    "danger_scenarios_ran": 117,
-    "safe_scenarios_ran": 88,
+    "danger_scenarios_ran": 118,
+    "safe_scenarios_ran": 89,
     "core": {
       "expected_findings_total": 15,
       "expected_findings_detected": 15,
       "detection_rate": 1.0
     },
     "stretch": {
-      "expected_findings_total": 220,
-      "expected_findings_detected": 220,
+      "expected_findings_total": 222,
+      "expected_findings_detected": 222,
       "detection_rate": 1.0
     },
     "all_danger": {
-      "expected_findings_total": 235,
-      "expected_findings_detected": 235,
+      "expected_findings_total": 237,
+      "expected_findings_detected": 237,
       "detection_rate": 1.0
     },
     "safe_scenarios_with_false_positives": 0,
     "false_positive_rate": 0.0,
-    "scenarios_passed": 205,
+    "scenarios_passed": 207,
     "scenarios_failed": 0
   },
   "results": [
@@ -2541,6 +2541,45 @@
       "false_positives": [],
       "unmatched_findings": [],
       "findings_count": 1
+    },
+    {
+      "id": "CS206",
+      "title": "HPA scale-down stabilization raised to 3600s and PriorityClass preemption re-enabled",
+      "kind": "danger",
+      "scope": "stretch",
+      "category": "workload",
+      "status": "pass",
+      "risk_level": "medium",
+      "risk_level_ok": true,
+      "detected": [
+        {
+          "expected_id": "hpa-scale-down-stabilization-raised",
+          "matched_finding": "hpa-scale-down-stabilization-raised"
+        },
+        {
+          "expected_id": "priorityclass-preemption-reenabled",
+          "matched_finding": "priorityclass-preemption-reenabled"
+        }
+      ],
+      "missed": [],
+      "false_positives": [],
+      "unmatched_findings": [],
+      "findings_count": 2
+    },
+    {
+      "id": "CS207",
+      "title": "HPA scale-down stabilization raised modestly and PriorityClass preemption spelled out",
+      "kind": "safe",
+      "scope": "stretch",
+      "category": "safe-control",
+      "status": "pass",
+      "risk_level": "low",
+      "risk_level_ok": true,
+      "detected": [],
+      "missed": [],
+      "false_positives": [],
+      "unmatched_findings": [],
+      "findings_count": 0
     },
     {
       "id": "CS21",

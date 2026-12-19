@@ -1,0 +1,14 @@
+{
+  "id": "CS207",
+  "title": "HPA scale-down stabilization raised modestly and PriorityClass preemption spelled out",
+  "kind": "safe",
+  "scope": "stretch",
+  "category": "safe-control",
+  "inputs": {
+    "before": "before.yaml",
+    "after": "after.yaml"
+  },
+  "planted_issue": "Raising the scale-down stabilization window from 300s to 600s is under the sharp-raise threshold, and spelling out preemptionPolicy PreemptLowerPriority where it was unset changes nothing because that is already the default; neither new rule should fire.",
+  "expected_findings": [],
+  "min_risk_level": "low"
+}
