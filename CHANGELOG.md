@@ -9,6 +9,20 @@ measured values at each release, reproducible with
 
 ## [Unreleased]
 
+### Added
+
+- Change-safety rules `supplemental-groups-policy-merge`
+  (medium: pod `supplementalGroupsPolicy` `Strict` -> `Merge`/unset,
+  so image-defined groups rejoin the process group set),
+  `ingressclass-controller-change` (high: IngressClass
+  `spec.controller` changed or removed where set),
+  `ingressclass-default-removed` and `ingressclass-default-enabled`
+  (medium: the `is-default-class` annotation dropped or newly set,
+  re-routing classless Ingresses). PriorityClass and IngressClass
+  are now labelled cluster-scoped. Eval scenarios CS208 (danger)
+  and CS209 (safe control). 300 named rules, 209/209 eval
+  scenarios, 0/90 false positives, 627 unit tests.
+
 ## [0.5.2] - 2026-12-19
 
 ### Added

@@ -354,6 +354,8 @@ CLUSTER_SCOPED = {
     "StorageClass",
     "MutatingWebhookConfiguration",
     "ValidatingWebhookConfiguration",
+    "PriorityClass",
+    "IngressClass",
 }
 _VOLATILE_META = {
     "managedFields",
@@ -2401,6 +2403,30 @@ def _check_pod_spec(F, before, after, label):
             "Keep OnRootMismatch (the default) unless volume "
             "ownership is actually drifting, and expect a slow "
             "first start on large volumes if Always is intended.",
+        )
+    # supplementalGroupsPolicy: Strict means only the listed
+    # supplementalGroups (plus fsGroup) apply; Merge (the default
+    # when unset) also merges the groups the image defines for the
+    # container user in /etc/group. Leaving Strict widens group
+    # membership with no group list change showing it. Landing on
+    # Strict, spelling Merge where unset, and unchanged values
+    # stay clean.
+    b_sg_policy = b_pod_sc.get("supplementalGroupsPolicy")
+    a_sg_policy = a_pod_sc.get("supplementalGroupsPolicy")
+    if b_sg_policy == "Strict" and a_sg_policy != "Strict":
+        F.add(
+            "supplemental-groups-policy-merge",
+            "medium",
+            label,
+            "%s pod securityContext.supplementalGroupsPolicy: "
+            "Strict -> %s" % (label, a_sg_policy or "unset (defaults to Merge)"),
+            "Groups the image defines for the container user in "
+            "/etc/group merge back into the process group set, so "
+            "the workload silently gains group access to files "
+            "owned by those groups on volumes and host paths.",
+            "Keep supplementalGroupsPolicy: Strict unless the "
+            "workload needs the image-defined groups, and list "
+            "any group it truly needs in supplementalGroups.",
         )
     b_groups = set(b_pod_sc.get("supplementalGroups") or [])
     a_groups = set(a_pod_sc.get("supplementalGroups") or [])
@@ -5165,6 +5191,70 @@ def _check_priority_class(F, before, after, label):
         )
 
 
+def _check_ingress_class(F, before, after, label):
+    if before.get("kind") != "IngressClass":
+        return
+    # spec.controller is immutable in practice: a different value
+    # hands every Ingress on this class to another controller (or
+    # to none, if nothing watches that name), with different
+    # annotation semantics and no Ingress manifest change.
+    b_controller = get(before, "spec", "controller")
+    a_controller = get(after, "spec", "controller")
+    if b_controller and a_controller != b_controller:
+        F.add(
+            "ingressclass-controller-change",
+            "high",
+            label,
+            "%s spec.controller: %s -> %s"
+            % (label, b_controller, a_controller or "removed"),
+            "Every Ingress on this class moves to a different "
+            "controller at once: annotations the old controller "
+            "honoured may be ignored, and if nothing watches the "
+            "new controller name the Ingresses stop being served "
+            "entirely while still looking deployed.",
+            "Create a new IngressClass for the new controller and "
+            "migrate Ingresses one by one instead of repointing "
+            "the class in place.",
+        )
+
+    # The is-default-class annotation decides where Ingresses
+    # without ingressClassName land. Only the string "true"
+    # counts; anything else is not the default.
+    def _is_default(res):
+        ann = get(res, "metadata", "annotations") or {}
+        return ann.get("ingressclass.kubernetes.io/is-default-class") == "true"
+
+    if _is_default(before) and not _is_default(after):
+        F.add(
+            "ingressclass-default-removed",
+            "medium",
+            label,
+            "%s is-default-class annotation removed" % label,
+            "Ingresses without ingressClassName no longer land on "
+            "this class: with no other default they are ignored "
+            "by every controller, so new classless Ingresses "
+            "silently never get served.",
+            "Keep the default annotation, or mark the replacement "
+            "class as default in the same change and confirm no "
+            "classless Ingress is left unserved.",
+        )
+    if _is_default(after) and not _is_default(before):
+        F.add(
+            "ingressclass-default-enabled",
+            "medium",
+            label,
+            "%s is-default-class annotation set to true" % label,
+            "Every Ingress without ingressClassName suddenly "
+            "lands on this class and its controller, re-routing "
+            "traffic for workloads nobody edited; if another "
+            "class is also marked default, the choice between "
+            "them is undefined.",
+            "Mark this class default only if classless Ingresses "
+            "are meant to move here, and clear the annotation "
+            "from the previous default class in the same change.",
+        )
+
+
 def _check_deletion_protection(F, before, after, label):
     b_finalizers = get(before, "metadata", "finalizers") or []
     a_finalizers = get(after, "metadata", "finalizers") or []
@@ -7554,6 +7644,7 @@ def compare_pair(F, before, after):
     _check_storage_class(F, before, after, label)
     _check_persistent_volume(F, before, after, label)
     _check_priority_class(F, before, after, label)
+    _check_ingress_class(F, before, after, label)
     _check_deletion_protection(F, before, after, label)
     _check_admission_webhooks(F, before, after, label)
     _check_apiservice(F, before, after, label)

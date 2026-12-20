@@ -1,0 +1,14 @@
+{
+  "id": "CS209",
+  "title": "Strict policy and IngressClass kept, label added and pinned image bump",
+  "kind": "safe",
+  "scope": "stretch",
+  "category": "safe-control",
+  "inputs": {
+    "before": "before.yaml",
+    "after": "after.yaml"
+  },
+  "planted_issue": "supplementalGroupsPolicy stays Strict, the IngressClass controller and is-default-class annotation are unchanged, and the only edits are a team label and a pinned patch image bump; none of the new rules should fire.",
+  "expected_findings": [],
+  "min_risk_level": "low"
+}

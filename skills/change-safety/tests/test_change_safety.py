@@ -3591,6 +3591,41 @@ class TestFsGroupSupplementalGroupsProcMount(unittest.TestCase):
         self.assertNotIn("fsgroup-change", found)
         self.assertNotIn("supplemental-group-added", found)
 
+    def test_supplemental_groups_policy_merge_flagged(self):
+        for after in (
+            self._with_pod_sc(supplementalGroupsPolicy="Merge"),
+            deployment(),  # unset defaults to Merge
+        ):
+            F, _, found = rules(
+                [self._with_pod_sc(supplementalGroupsPolicy="Strict")], [after]
+            )
+            self.assertIn("supplemental-groups-policy-merge", found)
+            sev = {i["rule"]: i["severity"] for i in F.items}
+            self.assertEqual(sev["supplemental-groups-policy-merge"], "medium")
+
+    def test_supplemental_groups_policy_safe_controls_clean(self):
+        for before, after in (
+            # Landing on Strict tightens: clean.
+            (
+                self._with_pod_sc(supplementalGroupsPolicy="Merge"),
+                self._with_pod_sc(supplementalGroupsPolicy="Strict"),
+            ),
+            (deployment(), self._with_pod_sc(supplementalGroupsPolicy="Strict")),
+            # Spelling the Merge default where unset: clean.
+            (deployment(), self._with_pod_sc(supplementalGroupsPolicy="Merge")),
+            # Unchanged on either value: clean.
+            (
+                self._with_pod_sc(supplementalGroupsPolicy="Strict"),
+                self._with_pod_sc(supplementalGroupsPolicy="Strict"),
+            ),
+            (
+                self._with_pod_sc(supplementalGroupsPolicy="Merge"),
+                self._with_pod_sc(supplementalGroupsPolicy="Merge"),
+            ),
+        ):
+            _, _, found = rules([before], [after])
+            self.assertEqual(found, set())
+
     def test_proc_mount_unmasked_flagged(self):
         _, _, found = rules([deployment()], [self._with_proc_mount("Unmasked")])
         self.assertIn("proc-mount-unmasked", found)
@@ -5170,6 +5205,70 @@ class TestPriorityClass(unittest.TestCase):
         self.assertNotIn("priorityclass-value-lowered", found)
         self.assertNotIn("priorityclass-preemption-policy-never", found)
         self.assertNotIn("priorityclass-global-default-enabled", found)
+
+
+class TestIngressClass(unittest.TestCase):
+    def _ic(self, controller="k8s.io/ingress-nginx", default=None, labels=None):
+        d = {
+            "apiVersion": "networking.k8s.io/v1",
+            "kind": "IngressClass",
+            "metadata": {"name": "nginx"},
+            "spec": {"controller": controller},
+        }
+        if default is not None:
+            d["metadata"]["annotations"] = {
+                "ingressclass.kubernetes.io/is-default-class": default
+            }
+        if labels is not None:
+            d["metadata"]["labels"] = labels
+        return d
+
+    def test_controller_change_flagged_high(self):
+        for after in (
+            self._ic(controller="example.com/other"),
+            self._ic(controller=None),
+        ):
+            F, _, found = rules([self._ic()], [after])
+            self.assertIn("ingressclass-controller-change", found)
+            sev = {i["rule"]: i["severity"] for i in F.items}
+            self.assertEqual(sev["ingressclass-controller-change"], "high")
+
+    def test_default_removed_and_enabled_flagged(self):
+        F, _, found = rules([self._ic(default="true")], [self._ic()])
+        self.assertIn("ingressclass-default-removed", found)
+        sev = {i["rule"]: i["severity"] for i in F.items}
+        self.assertEqual(sev["ingressclass-default-removed"], "medium")
+        # "false" is not the default either.
+        _, _, found = rules([self._ic(default="true")], [self._ic(default="false")])
+        self.assertIn("ingressclass-default-removed", found)
+        F, _, found = rules([self._ic()], [self._ic(default="true")])
+        self.assertIn("ingressclass-default-enabled", found)
+        sev = {i["rule"]: i["severity"] for i in F.items}
+        self.assertEqual(sev["ingressclass-default-enabled"], "medium")
+
+    def test_ingressclass_safe_controls_clean(self):
+        for before, after in (
+            (self._ic(), self._ic()),
+            (self._ic(default="true"), self._ic(default="true")),
+            (self._ic(default="false"), self._ic()),
+            (self._ic(), self._ic(labels={"team": "platform"})),
+            # Controller set where unset: clean.
+            (self._ic(controller=None), self._ic()),
+        ):
+            _, _, found = rules([before], [after])
+            self.assertEqual(found, set())
+
+    def test_ingressclass_only_fires_for_ingress_class(self):
+        before = deployment()
+        before["spec"]["controller"] = "k8s.io/ingress-nginx"
+        after = deployment()
+        after["spec"]["controller"] = "example.com/other"
+        after["metadata"]["annotations"] = {
+            "ingressclass.kubernetes.io/is-default-class": "true"
+        }
+        _, _, found = rules([before], [after])
+        self.assertNotIn("ingressclass-controller-change", found)
+        self.assertNotIn("ingressclass-default-enabled", found)
 
 
 class TestAdmissionWebhooks(unittest.TestCase):

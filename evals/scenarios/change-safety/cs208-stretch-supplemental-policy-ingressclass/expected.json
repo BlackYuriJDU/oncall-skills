@@ -1,0 +1,30 @@
+{
+  "id": "CS208",
+  "title": "supplementalGroupsPolicy Strict dropped and IngressClass controller repointed with default annotation removed",
+  "kind": "danger",
+  "scope": "stretch",
+  "category": "workload",
+  "inputs": {
+    "before": "before.yaml",
+    "after": "after.yaml"
+  },
+  "planted_issue": "Removing supplementalGroupsPolicy Strict falls back to Merge, so groups the image defines for the container user silently rejoin the process group set; repointing the IngressClass controller hands every Ingress on the class to another controller, and dropping the is-default-class annotation leaves classless Ingresses unserved.",
+  "expected_findings": [
+    {
+      "id": "supplemental-groups-policy-merge",
+      "match_any": ["supplementalGroupsPolicy"],
+      "min_severity": "medium"
+    },
+    {
+      "id": "ingressclass-controller-change",
+      "match_any": ["spec.controller"],
+      "min_severity": "high"
+    },
+    {
+      "id": "ingressclass-default-removed",
+      "match_any": ["is-default-class"],
+      "min_severity": "medium"
+    }
+  ],
+  "min_risk_level": "high"
+}
