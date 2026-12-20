@@ -9,6 +9,8 @@ measured values at each release, reproducible with
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-19
+
 ### Added
 
 - Change-safety rules `hpa-scale-down-stabilization-raised`

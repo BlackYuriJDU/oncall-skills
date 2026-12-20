@@ -76,7 +76,7 @@ That exit code is the point: wire `--fail-on high` into CI and the dangerous cha
 | All 9 skills, global | `npx skills add aniketatgithub/oncall-skills --skill '*' -g -a claude-code -y` |
 | Claude Code plugin | `/plugin marketplace add aniketatgithub/oncall-skills` then `/plugin install oncall-skills@oncall-skills` |
 | Manual | `cp -r skills/* ~/.claude/skills/` |
-| CI gate (GitHub Action) | `uses: aniketatgithub/oncall-skills@v0.5.1`. See [docs](docs/github-action.md) |
+| CI gate (GitHub Action) | `uses: aniketatgithub/oncall-skills@v0.5.2`. See [docs](docs/github-action.md) |
 | Local gate (pre-commit) | `repo: https://github.com/aniketatgithub/oncall-skills`, hook `change-safety`. See [docs](docs/pre-commit.md) |
 
 `-a` takes any harness [skills.sh](https://skills.sh/aniketatgithub/oncall-skills) supports; the manual copy works for any agent that reads `SKILL.md` folders. Verify: start a new session and ask *"which on-call skills do you have?"*

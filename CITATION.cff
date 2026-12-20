@@ -10,7 +10,7 @@ authors:
 repository-code: "https://github.com/aniketatgithub/oncall-skills"
 url: "https://github.com/aniketatgithub/oncall-skills"
 license: MIT
-version: "0.5.1"
+version: "0.5.2"
 keywords:
   - sre
   - on-call
