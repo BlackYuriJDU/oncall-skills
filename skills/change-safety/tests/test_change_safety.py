@@ -5300,9 +5300,7 @@ class TestRuntimeClass(unittest.TestCase):
             self.assertEqual(sev["runtimeclass-handler-change"], "high")
 
     def test_scheduling_and_overhead_removal_flagged(self):
-        F, _, found = rules(
-            [self._rc()], [self._rc(scheduling=False, overhead=False)]
-        )
+        F, _, found = rules([self._rc()], [self._rc(scheduling=False, overhead=False)])
         self.assertIn("runtimeclass-scheduling-removed", found)
         self.assertIn("runtimeclass-overhead-removed", found)
         sev = {i["rule"]: i["severity"] for i in F.items}
