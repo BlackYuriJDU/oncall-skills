@@ -5271,6 +5271,74 @@ class TestIngressClass(unittest.TestCase):
         self.assertNotIn("ingressclass-default-enabled", found)
 
 
+class TestRuntimeClass(unittest.TestCase):
+    def _rc(self, handler="runsc", scheduling=True, overhead=True, labels=None):
+        d = {
+            "apiVersion": "node.k8s.io/v1",
+            "kind": "RuntimeClass",
+            "metadata": {"name": "gvisor"},
+            "handler": handler,
+        }
+        if scheduling:
+            d["scheduling"] = {
+                "nodeSelector": {"runtime": "gvisor"},
+                "tolerations": [
+                    {"key": "runtime", "value": "gvisor", "effect": "NoSchedule"}
+                ],
+            }
+        if overhead:
+            d["overhead"] = {"podFixed": {"cpu": "250m", "memory": "64Mi"}}
+        if labels is not None:
+            d["metadata"]["labels"] = labels
+        return d
+
+    def test_handler_change_flagged_high(self):
+        for after in (self._rc(handler="runc"), self._rc(handler=None)):
+            F, _, found = rules([self._rc()], [after])
+            self.assertIn("runtimeclass-handler-change", found)
+            sev = {i["rule"]: i["severity"] for i in F.items}
+            self.assertEqual(sev["runtimeclass-handler-change"], "high")
+
+    def test_scheduling_and_overhead_removal_flagged(self):
+        F, _, found = rules(
+            [self._rc()], [self._rc(scheduling=False, overhead=False)]
+        )
+        self.assertIn("runtimeclass-scheduling-removed", found)
+        self.assertIn("runtimeclass-overhead-removed", found)
+        sev = {i["rule"]: i["severity"] for i in F.items}
+        self.assertEqual(sev["runtimeclass-scheduling-removed"], "medium")
+        self.assertEqual(sev["runtimeclass-overhead-removed"], "medium")
+        # Retargeted selector value counts as lost pinning.
+        after = self._rc()
+        after["scheduling"]["nodeSelector"] = {"runtime": "kata"}
+        _, _, found = rules([self._rc()], [after])
+        self.assertIn("runtimeclass-scheduling-removed", found)
+
+    def test_runtimeclass_safe_controls_clean(self):
+        raised = self._rc()
+        raised["overhead"] = {"podFixed": {"cpu": "500m", "memory": "128Mi"}}
+        added = self._rc(scheduling=False, overhead=False)
+        for before, after in (
+            (self._rc(), self._rc()),
+            (self._rc(), raised),
+            (self._rc(), self._rc(labels={"team": "platform"})),
+            # Scheduling/overhead added where absent: clean.
+            (added, self._rc()),
+            # Handler set where unset: clean.
+            (self._rc(handler=None), self._rc()),
+        ):
+            _, _, found = rules([before], [after])
+            self.assertEqual(found, set())
+
+    def test_runtimeclass_only_fires_for_runtime_class(self):
+        before = deployment()
+        before["handler"] = "runsc"
+        after = deployment()
+        after["handler"] = "runc"
+        _, _, found = rules([before], [after])
+        self.assertNotIn("runtimeclass-handler-change", found)
+
+
 class TestAdmissionWebhooks(unittest.TestCase):
     def _config(self, kind="ValidatingWebhookConfiguration", hooks=None, labels=None):
         d = {

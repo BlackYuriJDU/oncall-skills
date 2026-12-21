@@ -356,6 +356,7 @@ CLUSTER_SCOPED = {
     "ValidatingWebhookConfiguration",
     "PriorityClass",
     "IngressClass",
+    "RuntimeClass",
 }
 _VOLATILE_META = {
     "managedFields",
@@ -5255,6 +5256,97 @@ def _check_ingress_class(F, before, after, label):
         )
 
 
+def _check_runtime_class(F, before, after, label):
+    if before.get("kind") != "RuntimeClass":
+        return
+    # The handler names the CRI runtime configuration every pod on
+    # this class runs under. Repointing it (gVisor/Kata to runc, say)
+    # silently drops the isolation those pods were placed for, with
+    # no pod manifest change.
+    b_handler = before.get("handler")
+    a_handler = after.get("handler")
+    if b_handler and a_handler != b_handler:
+        F.add(
+            "runtimeclass-handler-change",
+            "high",
+            label,
+            "%s handler: %s -> %s" % (label, b_handler, a_handler or "removed"),
+            "Every pod on this RuntimeClass moves to a different "
+            "container runtime at once: a sandboxing handler "
+            "replaced by the default runtime removes the isolation "
+            "boundary those workloads were placed behind, and a "
+            "handler no node provides leaves new pods stuck in "
+            "CreateContainerError.",
+            "Create a new RuntimeClass for the new handler and "
+            "migrate pods one workload at a time instead of "
+            "repointing the class in place.",
+        )
+
+    # scheduling pins class pods to nodes that provide the handler.
+    # Dropping or retargeting a nodeSelector entry, or dropping a
+    # toleration, lets pods land where the handler is missing (or
+    # keeps them off the tainted nodes that have it).
+    b_sched = before.get("scheduling") or {}
+    a_sched = after.get("scheduling") or {}
+    b_sel = b_sched.get("nodeSelector") or {}
+    a_sel = a_sched.get("nodeSelector") or {}
+    sel_lost = sorted(k for k, v in b_sel.items() if a_sel.get(k) != v)
+
+    def _tol_key(tol):
+        if not isinstance(tol, dict):
+            return None
+        return (
+            tol.get("key"),
+            tol.get("operator"),
+            tol.get("value"),
+            tol.get("effect"),
+        )
+
+    a_tols = {_tol_key(t) for t in (a_sched.get("tolerations") or [])}
+    tol_lost = [
+        t for t in (b_sched.get("tolerations") or []) if _tol_key(t) not in a_tols
+    ]
+    if sel_lost or tol_lost:
+        parts = []
+        if sel_lost:
+            parts.append("nodeSelector %s" % ", ".join(sel_lost))
+        if tol_lost:
+            parts.append("%d toleration(s)" % len(tol_lost))
+        F.add(
+            "runtimeclass-scheduling-removed",
+            "medium",
+            label,
+            "%s scheduling removed/changed: %s" % (label, "; ".join(parts)),
+            "Pods on this class are no longer pinned to (or no "
+            "longer tolerate) the nodes that provide its handler: "
+            "they can schedule where the runtime is absent and "
+            "fail to start, or stay pending off the tainted "
+            "runtime nodes.",
+            "Keep the scheduling block unless the handler is now "
+            "available on every node these pods can land on.",
+        )
+
+    # overhead.podFixed is charged against node capacity for every
+    # pod on the class. Removing an entry understates that cost, so
+    # the scheduler packs nodes past what the runtime needs.
+    b_fixed = get(before, "overhead", "podFixed") or {}
+    a_fixed = get(after, "overhead", "podFixed") or {}
+    fixed_lost = sorted(k for k in b_fixed if k not in a_fixed)
+    if fixed_lost:
+        F.add(
+            "runtimeclass-overhead-removed",
+            "medium",
+            label,
+            "%s overhead.podFixed removed: %s" % (label, ", ".join(fixed_lost)),
+            "The per-pod runtime overhead is no longer charged "
+            "against node capacity, so the scheduler can pack "
+            "nodes until the runtime itself starves the pods it "
+            "hosts.",
+            "Keep overhead.podFixed unless the handler's real "
+            "per-pod cost has been re-measured at zero.",
+        )
+
+
 def _check_deletion_protection(F, before, after, label):
     b_finalizers = get(before, "metadata", "finalizers") or []
     a_finalizers = get(after, "metadata", "finalizers") or []
@@ -7645,6 +7737,7 @@ def compare_pair(F, before, after):
     _check_persistent_volume(F, before, after, label)
     _check_priority_class(F, before, after, label)
     _check_ingress_class(F, before, after, label)
+    _check_runtime_class(F, before, after, label)
     _check_deletion_protection(F, before, after, label)
     _check_admission_webhooks(F, before, after, label)
     _check_apiservice(F, before, after, label)

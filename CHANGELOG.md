@@ -20,8 +20,16 @@ measured values at each release, reproducible with
   (medium: the `is-default-class` annotation dropped or newly set,
   re-routing classless Ingresses). PriorityClass and IngressClass
   are now labelled cluster-scoped. Eval scenarios CS208 (danger)
-  and CS209 (safe control). 300 named rules, 209/209 eval
-  scenarios, 0/90 false positives, 627 unit tests.
+  and CS209 (safe control).
+- Change-safety rules `runtimeclass-handler-change` (high:
+  RuntimeClass `handler` changed or removed where set, moving
+  every pod on the class to another container runtime),
+  `runtimeclass-scheduling-removed` and
+  `runtimeclass-overhead-removed` (medium: scheduling pinning or
+  `overhead.podFixed` entries dropped). RuntimeClass is now
+  labelled cluster-scoped. Eval scenarios CS210 (danger) and
+  CS211 (safe control). 303 named rules, 211/211 eval scenarios,
+  0/91 false positives, 631 unit tests.
 
 ## [0.5.2] - 2026-12-19
 
