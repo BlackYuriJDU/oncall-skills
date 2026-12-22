@@ -28,8 +28,19 @@ measured values at each release, reproducible with
   `runtimeclass-overhead-removed` (medium: scheduling pinning or
   `overhead.podFixed` entries dropped). RuntimeClass is now
   labelled cluster-scoped. Eval scenarios CS210 (danger) and
-  CS211 (safe control). 303 named rules, 211/211 eval scenarios,
-  0/91 false positives, 631 unit tests.
+  CS211 (safe control).
+- Change-safety rules for API Priority and Fairness:
+  `flowschema-priority-level-change` and `prioritylevel-type-change`
+  (high: FlowSchema repointed to another priority level, or a
+  PriorityLevelConfiguration flipped Limited/Exempt),
+  `flowschema-matching-precedence-change`,
+  `flowschema-distinguisher-change`,
+  `prioritylevel-concurrency-shares-cut` (shares cut to a quarter
+  or less) and `prioritylevel-limit-response-reject` (Queue ->
+  Reject) at medium. FlowSchema and PriorityLevelConfiguration are
+  now labelled cluster-scoped. Eval scenarios CS212 (danger) and
+  CS213 (safe control). 309 named rules, 213/213 eval scenarios,
+  0/92 false positives, 635 unit tests.
 
 ## [0.5.2] - 2026-12-19
 

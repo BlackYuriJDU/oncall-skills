@@ -357,6 +357,8 @@ CLUSTER_SCOPED = {
     "PriorityClass",
     "IngressClass",
     "RuntimeClass",
+    "FlowSchema",
+    "PriorityLevelConfiguration",
 }
 _VOLATILE_META = {
     "managedFields",
@@ -5347,6 +5349,136 @@ def _check_runtime_class(F, before, after, label):
         )
 
 
+def _check_api_priority_fairness(F, before, after, label):
+    kind = before.get("kind")
+    if kind == "FlowSchema":
+        # The referenced PriorityLevelConfiguration is the concurrency
+        # budget every request matching this schema draws from.
+        # Repointing it (to exempt, say) removes APF protection for
+        # that traffic, or starves it under a smaller level, with no
+        # workload manifest change.
+        b_level = get(before, "spec", "priorityLevelConfiguration", "name")
+        a_level = get(after, "spec", "priorityLevelConfiguration", "name")
+        if b_level and a_level != b_level:
+            F.add(
+                "flowschema-priority-level-change",
+                "high",
+                label,
+                "%s spec.priorityLevelConfiguration.name: %s -> %s"
+                % (label, b_level, a_level or "removed"),
+                "Every API request matching this FlowSchema moves to "
+                "a different concurrency budget at once: an exempt "
+                "or oversized level removes the overload protection "
+                "for that traffic, and a smaller level queues or "
+                "rejects it under load the cluster used to absorb.",
+                "Create a new FlowSchema for the new level and move "
+                "subjects over gradually, watching APF queue depth "
+                "and rejected-request metrics.",
+            )
+        # Lower matchingPrecedence is matched first. Moving it either
+        # way reorders this schema against every other schema, so
+        # requests can be captured by a broader schema first or this
+        # schema can shadow the system schemas.
+        b_prec = get(before, "spec", "matchingPrecedence")
+        a_prec = get(after, "spec", "matchingPrecedence")
+        if isinstance(b_prec, int) and isinstance(a_prec, int) and a_prec != b_prec:
+            F.add(
+                "flowschema-matching-precedence-change",
+                "medium",
+                label,
+                "%s spec.matchingPrecedence: %s -> %s" % (label, b_prec, a_prec),
+                "FlowSchemas are matched in precedence order, so "
+                "this reorders the schema against every other one: "
+                "demoting it lets broader schemas capture its "
+                "requests first, and promoting it can shadow the "
+                "system schemas that keep control-plane traffic "
+                "flowing.",
+                "Check which schemas sit between the old and new "
+                "precedence and confirm the new match order is the "
+                "one intended for every subject.",
+            )
+        # The distinguisher is the fairness key inside the level.
+        # Dropping or changing it merges previously separate queues,
+        # so one noisy namespace or user can starve the rest.
+        b_dist = get(before, "spec", "distinguisherMethod", "type")
+        a_dist = get(after, "spec", "distinguisherMethod", "type")
+        if b_dist and a_dist != b_dist:
+            F.add(
+                "flowschema-distinguisher-change",
+                "medium",
+                label,
+                "%s spec.distinguisherMethod.type: %s -> %s"
+                % (label, b_dist, a_dist or "removed"),
+                "The distinguisher is the fairness key inside the "
+                "priority level: removing or changing it merges "
+                "queues that were isolated per namespace or user, "
+                "so one noisy caller can consume the level's "
+                "concurrency and starve the rest.",
+                "Keep the distinguisher unless the merged fairness "
+                "domain is deliberate and the level has headroom "
+                "for its noisiest caller.",
+            )
+    elif kind == "PriorityLevelConfiguration":
+        # Limited -> Exempt removes the concurrency cap entirely;
+        # Exempt -> Limited suddenly queues or rejects traffic that
+        # was never throttled, including control-plane callers.
+        b_type = get(before, "spec", "type")
+        a_type = get(after, "spec", "type")
+        if b_type and a_type != b_type:
+            F.add(
+                "prioritylevel-type-change",
+                "high",
+                label,
+                "%s spec.type: %s -> %s" % (label, b_type, a_type or "removed"),
+                "Changing the level type removes or imposes the "
+                "concurrency cap for every FlowSchema pointing "
+                "here: Exempt traffic can overload the API server "
+                "unthrottled, and newly Limited traffic is queued "
+                "or rejected under load it used to pass through.",
+                "Move FlowSchemas to a level of the new type one "
+                "at a time instead of flipping the shared level.",
+            )
+        b_shares = get(before, "spec", "limited", "nominalConcurrencyShares")
+        a_shares = get(after, "spec", "limited", "nominalConcurrencyShares")
+        if (
+            isinstance(b_shares, (int, float))
+            and isinstance(a_shares, (int, float))
+            and b_shares > 0
+            and a_shares * 4 <= b_shares
+        ):
+            F.add(
+                "prioritylevel-concurrency-shares-cut",
+                "medium",
+                label,
+                "%s spec.limited.nominalConcurrencyShares: %s -> %s"
+                % (label, b_shares, a_shares),
+                "Nominal concurrency shares set this level's slice "
+                "of API-server concurrency relative to the other "
+                "levels: cutting them to a quarter or less starves "
+                "every FlowSchema on the level whenever the server "
+                "is busy, which is exactly when they matter.",
+                "Cut shares gradually while watching the level's "
+                "queue depth and wait time, or raise the other "
+                "levels instead.",
+            )
+        b_resp = get(before, "spec", "limited", "limitResponse", "type")
+        a_resp = get(after, "spec", "limited", "limitResponse", "type")
+        if b_resp == "Queue" and a_resp == "Reject":
+            F.add(
+                "prioritylevel-limit-response-reject",
+                "medium",
+                label,
+                "%s spec.limited.limitResponse.type: Queue -> Reject" % label,
+                "Requests over the concurrency limit that used to "
+                "wait in queue are now rejected outright, so "
+                "clients see 429s and retry storms under load "
+                "bursts the queue used to smooth over.",
+                "Keep Queue unless the callers are known to back "
+                "off cleanly on 429 and the queue itself is the "
+                "problem being fixed.",
+            )
+
+
 def _check_deletion_protection(F, before, after, label):
     b_finalizers = get(before, "metadata", "finalizers") or []
     a_finalizers = get(after, "metadata", "finalizers") or []
@@ -7738,6 +7870,7 @@ def compare_pair(F, before, after):
     _check_priority_class(F, before, after, label)
     _check_ingress_class(F, before, after, label)
     _check_runtime_class(F, before, after, label)
+    _check_api_priority_fairness(F, before, after, label)
     _check_deletion_protection(F, before, after, label)
     _check_admission_webhooks(F, before, after, label)
     _check_apiservice(F, before, after, label)

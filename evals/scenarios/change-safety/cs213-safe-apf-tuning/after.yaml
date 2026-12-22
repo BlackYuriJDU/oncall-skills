@@ -1,0 +1,26 @@
+apiVersion: flowcontrol.apiserver.k8s.io/v1
+kind: FlowSchema
+metadata:
+  name: workload-high
+  labels:
+    team: platform
+spec:
+  matchingPrecedence: 100
+  distinguisherMethod:
+    type: ByNamespace
+  priorityLevelConfiguration:
+    name: workload-high
+---
+apiVersion: flowcontrol.apiserver.k8s.io/v1
+kind: PriorityLevelConfiguration
+metadata:
+  name: workload-high
+spec:
+  type: Limited
+  limited:
+    nominalConcurrencyShares: 200
+    limitResponse:
+      type: Queue
+      queuing:
+        handSize: 8
+        queueLengthLimit: 128

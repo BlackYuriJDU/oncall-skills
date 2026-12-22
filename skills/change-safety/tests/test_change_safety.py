@@ -5337,6 +5337,83 @@ class TestRuntimeClass(unittest.TestCase):
         self.assertNotIn("runtimeclass-handler-change", found)
 
 
+class TestApiPriorityFairness(unittest.TestCase):
+    def _fs(self, level="workload-high", precedence=100, distinguisher="ByNamespace"):
+        spec = {"matchingPrecedence": precedence}
+        if level is not None:
+            spec["priorityLevelConfiguration"] = {"name": level}
+        if distinguisher is not None:
+            spec["distinguisherMethod"] = {"type": distinguisher}
+        return {
+            "apiVersion": "flowcontrol.apiserver.k8s.io/v1",
+            "kind": "FlowSchema",
+            "metadata": {"name": "workload-high"},
+            "spec": spec,
+        }
+
+    def _plc(self, type_="Limited", shares=100, response="Queue"):
+        return {
+            "apiVersion": "flowcontrol.apiserver.k8s.io/v1",
+            "kind": "PriorityLevelConfiguration",
+            "metadata": {"name": "workload-high"},
+            "spec": {
+                "type": type_,
+                "limited": {
+                    "nominalConcurrencyShares": shares,
+                    "limitResponse": {"type": response},
+                },
+            },
+        }
+
+    def test_flowschema_changes_flagged(self):
+        F, _, found = rules(
+            [self._fs()],
+            [self._fs(level="exempt", precedence=9000, distinguisher=None)],
+        )
+        self.assertIn("flowschema-priority-level-change", found)
+        self.assertIn("flowschema-matching-precedence-change", found)
+        self.assertIn("flowschema-distinguisher-change", found)
+        sev = {i["rule"]: i["severity"] for i in F.items}
+        self.assertEqual(sev["flowschema-priority-level-change"], "high")
+        # Cluster-scoped label: no namespace segment.
+        self.assertTrue(
+            all(i["resource"] == "FlowSchema/workload-high" for i in F.items)
+        )
+
+    def test_prioritylevel_changes_flagged(self):
+        F, _, found = rules([self._plc()], [self._plc(type_="Exempt")])
+        self.assertIn("prioritylevel-type-change", found)
+        sev = {i["rule"]: i["severity"] for i in F.items}
+        self.assertEqual(sev["prioritylevel-type-change"], "high")
+        _, _, found = rules([self._plc()], [self._plc(shares=25, response="Reject")])
+        self.assertIn("prioritylevel-concurrency-shares-cut", found)
+        self.assertIn("prioritylevel-limit-response-reject", found)
+
+    def test_apf_safe_controls_clean(self):
+        for before, after in (
+            (self._fs(), self._fs()),
+            # Level/distinguisher set where unset: clean.
+            (self._fs(level=None, distinguisher=None), self._fs()),
+            (self._plc(), self._plc()),
+            # Shares raised, Queue kept: clean.
+            (self._plc(), self._plc(shares=200)),
+            # Shares halved (above the quarter threshold): clean.
+            (self._plc(), self._plc(shares=50)),
+            # Reject -> Queue: clean.
+            (self._plc(response="Reject"), self._plc()),
+        ):
+            _, _, found = rules([before], [after])
+            self.assertEqual(found, set())
+
+    def test_apf_only_fires_for_apf_kinds(self):
+        before = deployment()
+        before["spec"]["priorityLevelConfiguration"] = {"name": "workload-high"}
+        after = deployment()
+        after["spec"]["priorityLevelConfiguration"] = {"name": "exempt"}
+        _, _, found = rules([before], [after])
+        self.assertNotIn("flowschema-priority-level-change", found)
+
+
 class TestAdmissionWebhooks(unittest.TestCase):
     def _config(self, kind="ValidatingWebhookConfiguration", hooks=None, labels=None):
         d = {
