@@ -2670,6 +2670,22 @@ def _check_pod_spec(F, before, after, label):
             "Pods move to a different node pool (or nowhere, if no node matches).",
             "Confirm nodes carry the new labels and have capacity.",
         )
+    # nodeName pins pods to one named node and bypasses the scheduler
+    # entirely; removing it restores normal scheduler placement.
+    b_node = bps.get("nodeName") or None
+    a_node = aps.get("nodeName") or None
+    if a_node and a_node != b_node:
+        F.add(
+            "node-name-pinning",
+            "medium",
+            label,
+            "%s nodeName: %s -> %s" % (label, b_node or "unset", a_node),
+            "Setting nodeName pins pods to a single named node and bypasses "
+            "the scheduler: if that node is down, full, or cordoned, pods "
+            "never run and capacity planning silently stops applying.",
+            "Use nodeSelector, nodeAffinity, or topologySpreadConstraints "
+            "instead of nodeName so the scheduler places pods.",
+        )
     if bps.get("serviceAccountName") != aps.get("serviceAccountName") and (
         bps.get("serviceAccountName") or aps.get("serviceAccountName")
     ):

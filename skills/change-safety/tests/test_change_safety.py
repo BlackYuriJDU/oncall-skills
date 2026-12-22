@@ -9845,3 +9845,104 @@ class TestSchedulerNameChange(unittest.TestCase):
         self.assertNotIn("scheduler-name-change", new)
         _, _, new_pod = rules([], [self._workload("custom-a", kind="Pod")])
         self.assertNotIn("scheduler-name-change", new_pod)
+
+
+class TestNodeNamePinning(unittest.TestCase):
+    def _workload(self, node_name=None, labels=None, kind="Deployment"):
+        pod = {"containers": [{"name": "web", "image": "app:1.0.0"}]}
+        if node_name is not None:
+            pod["nodeName"] = node_name
+        if kind == "Pod":
+            res = {
+                "apiVersion": "v1",
+                "kind": "Pod",
+                "metadata": {"name": "web", "namespace": "prod"},
+                "spec": pod,
+            }
+        elif kind == "CronJob":
+            res = {
+                "apiVersion": "batch/v1",
+                "kind": "CronJob",
+                "metadata": {"name": "web", "namespace": "prod"},
+                "spec": {
+                    "schedule": "0 * * * *",
+                    "jobTemplate": {
+                        "spec": {
+                            "template": {
+                                "metadata": {"labels": {"app": "web"}},
+                                "spec": pod,
+                            }
+                        }
+                    },
+                },
+            }
+        else:
+            res = {
+                "apiVersion": "apps/v1",
+                "kind": kind,
+                "metadata": {"name": "web", "namespace": "prod"},
+                "spec": {
+                    "replicas": 3,
+                    "selector": {"matchLabels": {"app": "web"}},
+                    "template": {
+                        "metadata": {"labels": {"app": "web"}},
+                        "spec": pod,
+                    },
+                },
+            }
+            if kind == "StatefulSet":
+                res["spec"]["serviceName"] = "web"
+        if labels is not None:
+            res["metadata"]["labels"] = labels
+        return res
+
+    def test_node_name_added_or_changed_flagged(self):
+        cases = (
+            (self._workload(), self._workload("node-a")),
+            (self._workload("node-a"), self._workload("node-b")),
+            (
+                self._workload(kind="StatefulSet"),
+                self._workload("node-a", kind="StatefulSet"),
+            ),
+            (
+                self._workload("node-a", kind="CronJob"),
+                self._workload("node-b", kind="CronJob"),
+            ),
+            (self._workload(kind="Pod"), self._workload("node-a", kind="Pod")),
+            (
+                self._workload("node-a", kind="Pod"),
+                self._workload("node-b", kind="Pod"),
+            ),
+        )
+        for before, after in cases:
+            with self.subTest(kind=before["kind"], before=before, after=after):
+                F, _, found = rules([before], [after])
+                self.assertIn("node-name-pinning", found)
+                sev = {i["rule"]: i["severity"] for i in F.items}
+                self.assertEqual(sev["node-name-pinning"], "medium")
+                evidence = [
+                    i["evidence"] for i in F.items if i["rule"] == "node-name-pinning"
+                ]
+                self.assertTrue(any("nodeName" in e for e in evidence))
+
+    def test_node_name_safe_controls_clean(self):
+        for before, after in (
+            (self._workload("node-a"), self._workload()),
+            (self._workload("node-a", kind="Pod"), self._workload(kind="Pod")),
+            (
+                self._workload("node-a"),
+                self._workload("node-a", labels={"team": "ml"}),
+            ),
+            (self._workload(), self._workload(labels={"team": "ml"})),
+            (
+                self._workload("node-a", kind="Pod"),
+                self._workload("node-a", labels={"team": "ml"}, kind="Pod"),
+            ),
+        ):
+            with self.subTest(before=before, after=after):
+                _, _, found = rules([before], [after])
+                self.assertNotIn("node-name-pinning", found)
+        _, _, new = rules([], [self._workload("node-a")])
+        self.assertNotIn("node-name-pinning", new)
+        _, _, new_pod = rules([], [self._workload("node-a", kind="Pod")])
+        self.assertNotIn("node-name-pinning", new_pod)
