@@ -2923,6 +2923,31 @@ def _check_pod_spec(F, before, after, label):
             "Confirm the new runtime class gives the isolation and "
             "compatibility the workload was placed on the old one for.",
         )
+    # schedulerName: unset/empty defaults to default-scheduler. Switching
+    # between default-scheduler (or unset) and a custom scheduler, or
+    # between two custom schedulers, hands pods to a different scheduler;
+    # spelling or dropping default-scheduler explicitly is a no-op.
+    b_sched_raw = bps.get("schedulerName")
+    a_sched_raw = aps.get("schedulerName")
+    b_sched = b_sched_raw or "default-scheduler"
+    a_sched = a_sched_raw or "default-scheduler"
+    if b_sched != a_sched:
+        F.add(
+            "scheduler-name-change",
+            "medium",
+            label,
+            "%s schedulerName: %s -> %s"
+            % (
+                label,
+                b_sched_raw or "unset (default-scheduler)",
+                a_sched_raw or "removed (default-scheduler)",
+            ),
+            "Pods are handed to a different scheduler: if that scheduler is "
+            "not running or does not select them, new pods sit Pending "
+            "forever while the manifest looks deployed.",
+            "Verify the target scheduler is running and handles this workload "
+            "before switching schedulerName.",
+        )
     b_over = bps.get("overhead")
     a_over = aps.get("overhead")
     b_over = b_over if isinstance(b_over, dict) else {}

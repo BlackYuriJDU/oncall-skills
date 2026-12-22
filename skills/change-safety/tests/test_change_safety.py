@@ -9736,3 +9736,112 @@ class TestFlowMappingColonValues(unittest.TestCase):
             'data: {DATABASE_URL: postgres://db, FEATURE_X: "on"}\n'
         )
         self.assertEqual(sorted(docs["data"].keys()), ["DATABASE_URL", "FEATURE_X"])
+
+
+class TestSchedulerNameChange(unittest.TestCase):
+    def _workload(self, scheduler=None, labels=None, kind="Deployment"):
+        pod = {"containers": [{"name": "web", "image": "app:1.0.0"}]}
+        if scheduler is not None:
+            pod["schedulerName"] = scheduler
+        if kind == "Pod":
+            res = {
+                "apiVersion": "v1",
+                "kind": "Pod",
+                "metadata": {"name": "web", "namespace": "prod"},
+                "spec": pod,
+            }
+        elif kind == "CronJob":
+            res = {
+                "apiVersion": "batch/v1",
+                "kind": "CronJob",
+                "metadata": {"name": "web", "namespace": "prod"},
+                "spec": {
+                    "schedule": "0 * * * *",
+                    "jobTemplate": {
+                        "spec": {
+                            "template": {
+                                "metadata": {"labels": {"app": "web"}},
+                                "spec": pod,
+                            }
+                        }
+                    },
+                },
+            }
+        else:
+            res = {
+                "apiVersion": "apps/v1",
+                "kind": kind,
+                "metadata": {"name": "web", "namespace": "prod"},
+                "spec": {
+                    "replicas": 3,
+                    "selector": {"matchLabels": {"app": "web"}},
+                    "template": {
+                        "metadata": {"labels": {"app": "web"}},
+                        "spec": pod,
+                    },
+                },
+            }
+            if kind == "StatefulSet":
+                res["spec"]["serviceName"] = "web"
+        if labels is not None:
+            res["metadata"]["labels"] = labels
+        return res
+
+    def test_scheduler_name_changed_or_removed_flagged(self):
+        cases = (
+            (self._workload("custom-a"), self._workload("custom-b")),
+            (self._workload("custom-a"), self._workload()),
+            (self._workload("custom-a"), self._workload("default-scheduler")),
+            (self._workload(), self._workload("custom-a")),
+            (self._workload("default-scheduler"), self._workload("custom-a")),
+            (
+                self._workload("custom-a", kind="StatefulSet"),
+                self._workload("custom-b", kind="StatefulSet"),
+            ),
+            (
+                self._workload("custom-a", kind="CronJob"),
+                self._workload(kind="CronJob"),
+            ),
+            (
+                self._workload(kind="Pod"),
+                self._workload("custom-a", kind="Pod"),
+            ),
+            (
+                self._workload("custom-a", kind="Pod"),
+                self._workload(kind="Pod"),
+            ),
+        )
+        for before, after in cases:
+            with self.subTest(kind=before["kind"], before=before, after=after):
+                F, _, found = rules([before], [after])
+                self.assertIn("scheduler-name-change", found)
+                sev = {i["rule"]: i["severity"] for i in F.items}
+                self.assertEqual(sev["scheduler-name-change"], "medium")
+                evidence = [
+                    i["evidence"]
+                    for i in F.items
+                    if i["rule"] == "scheduler-name-change"
+                ]
+                self.assertTrue(any("schedulerName" in e for e in evidence))
+
+    def test_scheduler_name_safe_controls_clean(self):
+        for before, after in (
+            (self._workload(), self._workload("default-scheduler")),
+            (self._workload("default-scheduler"), self._workload()),
+            (
+                self._workload("custom-a"),
+                self._workload("custom-a", labels={"team": "ml"}),
+            ),
+            (self._workload(), self._workload(labels={"team": "ml"})),
+            (
+                self._workload("custom-a", kind="Pod"),
+                self._workload("custom-a", labels={"team": "ml"}, kind="Pod"),
+            ),
+        ):
+            with self.subTest(before=before, after=after):
+                _, _, found = rules([before], [after])
+                self.assertNotIn("scheduler-name-change", found)
+        _, _, new = rules([], [self._workload("custom-a")])
+        self.assertNotIn("scheduler-name-change", new)
+        _, _, new_pod = rules([], [self._workload("custom-a", kind="Pod")])
+        self.assertNotIn("scheduler-name-change", new_pod)
