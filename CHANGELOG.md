@@ -39,8 +39,15 @@ measured values at each release, reproducible with
   or less) and `prioritylevel-limit-response-reject` (Queue ->
   Reject) at medium. FlowSchema and PriorityLevelConfiguration are
   now labelled cluster-scoped. Eval scenarios CS212 (danger) and
-  CS213 (safe control). 309 named rules, 213/213 eval scenarios,
-  0/92 false positives, 635 unit tests.
+  CS213 (safe control).
+- Change-safety rules `scheduler-name-change` and
+  `node-name-pinning` (medium, issues #110/#111, PRs #215/#216 by
+  dheerajc8073: pod `schedulerName` switched away from the default
+  scheduler, or `nodeName` added/changed pinning pods to one node;
+  removing either back to scheduler placement stays clean). Eval
+  scenarios CS214 (danger) and CS215 (safe control). 311 named
+  rules, 215/215 eval scenarios, 0/93 false positives, 639 unit
+  tests.
 
 ## [0.5.2] - 2026-12-19
 
