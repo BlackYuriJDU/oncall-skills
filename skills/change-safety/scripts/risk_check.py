@@ -4149,6 +4149,56 @@ def _check_service_readiness(F, before, after, label):
         )
 
 
+def _httproute_backends(doc):
+    refs = set()
+    for rule in get(doc, "spec", "rules") or []:
+        if not isinstance(rule, dict):
+            continue
+        for ref in rule.get("backendRefs") or []:
+            if not isinstance(ref, dict):
+                continue
+            name = ref.get("name")
+            if not name:
+                continue
+            ns = ref.get("namespace") or ""
+            port = ref.get("port")
+            refs.add((ns, str(name), port))
+    return sorted(refs, key=lambda item: (item[0], item[1], str(item[2])))
+
+
+def _fmt_httproute_backends(refs):
+    parts = []
+    for ns, name, port in refs:
+        target = "%s/%s" % (ns, name) if ns else name
+        if port is not None:
+            target = "%s:%s" % (target, port)
+        parts.append(target)
+    return ", ".join(parts) if parts else "none"
+
+
+def _check_httproute(F, before, after, label):
+    if before.get("kind") != "HTTPRoute":
+        return
+    b_refs = _httproute_backends(before)
+    a_refs = _httproute_backends(after)
+    if b_refs != a_refs:
+        F.add(
+            "httproute-backend-change",
+            "high",
+            label,
+            "%s spec.rules backendRefs: %s -> %s"
+            % (
+                label,
+                _fmt_httproute_backends(b_refs),
+                _fmt_httproute_backends(a_refs),
+            ),
+            "HTTPRoute backendRefs changed (name, namespace, or port), "
+            "repointing Gateway traffic to different backend Services.",
+            "Verify the target Service and port exist and are healthy "
+            "before shifting Gateway traffic.",
+        )
+
+
 def _check_ingress(F, before, after, label):
     if before.get("kind") != "Ingress":
         return
@@ -7902,6 +7952,7 @@ def compare_pair(F, before, after):
     _check_service(F, before, after, label)
     _check_service_readiness(F, before, after, label)
     _check_ingress(F, before, after, label)
+    _check_httproute(F, before, after, label)
     _check_config_data(F, before, after, label)
     _check_pdb(F, before, after, label)
     _check_hpa(F, before, after, label)

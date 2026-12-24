@@ -9847,6 +9847,62 @@ class TestSchedulerNameChange(unittest.TestCase):
         self.assertNotIn("scheduler-name-change", new_pod)
 
 
+class TestHTTPRouteBackendChange(unittest.TestCase):
+    def _route(self, backend_refs, labels=None):
+        res = {
+            "apiVersion": "gateway.networking.k8s.io/v1",
+            "kind": "HTTPRoute",
+            "metadata": {"name": "api", "namespace": "prod"},
+            "spec": {
+                "rules": [
+                    {
+                        "backendRefs": backend_refs,
+                    }
+                ]
+            },
+        }
+        if labels is not None:
+            res["metadata"]["labels"] = labels
+        return res
+
+    def test_backend_ref_changes_flagged(self):
+        base = self._route([{"name": "api-v1", "port": 8080}])
+        cases = (
+            self._route([{"name": "api-v2", "port": 8080}]),
+            self._route([{"name": "api-v1", "namespace": "canary", "port": 8080}]),
+            self._route([{"name": "api-v1", "port": 9090}]),
+            self._route(
+                [
+                    {"name": "api-v1", "port": 8080},
+                    {"name": "api-v2", "port": 8080},
+                ]
+            ),
+            self._route([]),
+        )
+        for after in cases:
+            with self.subTest(after=after):
+                F, _, found = rules([base], [after])
+                self.assertIn("httproute-backend-change", found)
+                item = next(
+                    i for i in F.items if i["rule"] == "httproute-backend-change"
+                )
+                self.assertEqual(item["severity"], "high")
+                self.assertEqual(item["resource"], "HTTPRoute/prod/api")
+                self.assertIn("backendRefs", item["evidence"])
+
+    def test_safe_controls_clean(self):
+        base = self._route([{"name": "api-v1", "port": 8080}])
+        for after in (
+            self._route([{"name": "api-v1", "port": 8080}], labels={"tier": "edge"}),
+            self._route([{"name": "api-v1", "port": 8080, "weight": 50}]),
+        ):
+            with self.subTest(after=after):
+                _, _, found = rules([base], [after])
+                self.assertNotIn("httproute-backend-change", found)
+        _, _, added = rules([], [base])
+        self.assertNotIn("httproute-backend-change", added)
+
+
 class TestNodeNamePinning(unittest.TestCase):
     def _workload(self, node_name=None, labels=None, kind="Deployment"):
         pod = {"containers": [{"name": "web", "image": "app:1.0.0"}]}
