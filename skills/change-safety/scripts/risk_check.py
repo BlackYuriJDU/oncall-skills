@@ -355,6 +355,7 @@ CLUSTER_SCOPED = {
     "MutatingWebhookConfiguration",
     "ValidatingWebhookConfiguration",
     "ValidatingAdmissionPolicy",
+    "ValidatingAdmissionPolicyBinding",
     "PriorityClass",
     "IngressClass",
     "RuntimeClass",
@@ -5663,6 +5664,39 @@ def _check_validating_admission_policy(F, before, after, label):
         )
 
 
+def _binding_validation_actions(doc):
+    actions = get(doc, "spec", "validationActions")
+    if not isinstance(actions, list):
+        return []
+    return [str(a) for a in actions if a is not None]
+
+
+def _check_validating_admission_policy_binding(F, before, after, label):
+    if before.get("kind") != "ValidatingAdmissionPolicyBinding":
+        return
+    b_actions = _binding_validation_actions(before)
+    a_actions = _binding_validation_actions(after)
+    # Without Deny the binding only warns or audits, so invalid resources
+    # are admitted while the policy still looks enforced.
+    if "Deny" in b_actions and "Deny" not in a_actions:
+        F.add(
+            "validating-admission-policy-binding-deny-removed",
+            "medium",
+            label,
+            "%s spec.validationActions: %s -> %s"
+            % (
+                label,
+                ", ".join(b_actions),
+                ", ".join(a_actions) if a_actions else "none",
+            ),
+            "The ValidatingAdmissionPolicyBinding no longer denies requests "
+            "that fail the policy, so it fails open while the policy and "
+            "binding still look enforced.",
+            "Keep Deny in validationActions for enforcing bindings, or "
+            "confirm warn/audit-only mode is intended and monitored.",
+        )
+
+
 def _check_admission_webhooks(F, before, after, label):
     if before.get("kind") not in (
         "MutatingWebhookConfiguration",
@@ -7989,6 +8023,7 @@ def compare_pair(F, before, after):
     _check_deletion_protection(F, before, after, label)
     _check_admission_webhooks(F, before, after, label)
     _check_validating_admission_policy(F, before, after, label)
+    _check_validating_admission_policy_binding(F, before, after, label)
     _check_apiservice(F, before, after, label)
     _check_rbac(F, before, after, label)
     _check_namespace(F, before, after, label)
