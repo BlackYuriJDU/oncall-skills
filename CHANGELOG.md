@@ -45,9 +45,17 @@ measured values at each release, reproducible with
   dheerajc8073: pod `schedulerName` switched away from the default
   scheduler, or `nodeName` added/changed pinning pods to one node;
   removing either back to scheduler placement stays clean). Eval
-  scenarios CS214 (danger) and CS215 (safe control). 311 named
-  rules, 215/215 eval scenarios, 0/93 false positives, 639 unit
-  tests.
+  scenarios CS214 (danger) and CS215 (safe control).
+- Change-safety rules `validating-admission-policy-failure-weakened`
+  (medium, issue #219, PR #221: ValidatingAdmissionPolicy
+  `spec.failurePolicy` `Fail` -> `Ignore`/unset fails open on CEL
+  errors; ValidatingAdmissionPolicy is now labelled cluster-scoped)
+  and `httproute-backend-change` (high, issue #220, PR #222:
+  HTTPRoute `spec.rules[].backendRefs` name/namespace/port set
+  changed, repointing Gateway traffic; weight-only changes stay
+  clean), both by 2389400626lh-ops. Eval scenarios CS216 (danger)
+  and CS217 (safe control). 313 named rules, 217/217 eval
+  scenarios, 0/94 false positives, 643 unit tests.
 
 ## [0.5.2] - 2026-12-19
 
