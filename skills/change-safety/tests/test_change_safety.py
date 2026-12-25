@@ -9959,6 +9959,72 @@ class TestHTTPRouteBackendChange(unittest.TestCase):
         self.assertNotIn("httproute-backend-change", added)
 
 
+class TestGRPCRouteBackendChange(unittest.TestCase):
+    def _route(self, backend_refs, labels=None, kind="GRPCRoute"):
+        res = {
+            "apiVersion": "gateway.networking.k8s.io/v1",
+            "kind": kind,
+            "metadata": {"name": "rpc", "namespace": "prod"},
+            "spec": {
+                "rules": [
+                    {
+                        "matches": [{"method": {"service": "acme.Users"}}],
+                        "backendRefs": backend_refs,
+                    }
+                ]
+            },
+        }
+        if labels is not None:
+            res["metadata"]["labels"] = labels
+        return res
+
+    def test_backend_ref_changes_flagged(self):
+        base = self._route([{"name": "users-v1", "port": 50051}])
+        cases = (
+            self._route([{"name": "users-v2", "port": 50051}]),
+            self._route([{"name": "users-v1", "namespace": "canary", "port": 50051}]),
+            self._route([{"name": "users-v1", "port": 50052}]),
+            self._route(
+                [
+                    {"name": "users-v1", "port": 50051},
+                    {"name": "users-v2", "port": 50051},
+                ]
+            ),
+            self._route([]),
+        )
+        for after in cases:
+            with self.subTest(after=after):
+                F, _, found = rules([base], [after])
+                self.assertIn("grpcroute-backend-change", found)
+                self.assertNotIn("httproute-backend-change", found)
+                item = next(
+                    i for i in F.items if i["rule"] == "grpcroute-backend-change"
+                )
+                self.assertEqual(item["severity"], "high")
+                self.assertEqual(item["resource"], "GRPCRoute/prod/rpc")
+                self.assertIn("backendRefs", item["evidence"])
+
+    def test_safe_controls_clean(self):
+        base = self._route([{"name": "users-v1", "port": 50051}])
+        for after in (
+            self._route([{"name": "users-v1", "port": 50051}], labels={"tier": "edge"}),
+            self._route([{"name": "users-v1", "port": 50051, "weight": 50}]),
+            self._route([{"name": "users-v1", "port": 50051}]),
+        ):
+            with self.subTest(after=after):
+                _, _, found = rules([base], [after])
+                self.assertNotIn("grpcroute-backend-change", found)
+        _, _, added = rules([], [base])
+        self.assertNotIn("grpcroute-backend-change", added)
+
+    def test_httproute_change_does_not_fire_grpc_rule(self):
+        before = self._route([{"name": "web-v1", "port": 80}], kind="HTTPRoute")
+        after = self._route([{"name": "web-v2", "port": 80}], kind="HTTPRoute")
+        _, _, found = rules([before], [after])
+        self.assertIn("httproute-backend-change", found)
+        self.assertNotIn("grpcroute-backend-change", found)
+
+
 class TestNodeNamePinning(unittest.TestCase):
     def _workload(self, node_name=None, labels=None, kind="Deployment"):
         pod = {"containers": [{"name": "web", "image": "app:1.0.0"}]}
