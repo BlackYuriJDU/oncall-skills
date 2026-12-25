@@ -354,6 +354,7 @@ CLUSTER_SCOPED = {
     "StorageClass",
     "MutatingWebhookConfiguration",
     "ValidatingWebhookConfiguration",
+    "ValidatingAdmissionPolicy",
     "PriorityClass",
     "IngressClass",
     "RuntimeClass",
@@ -5590,6 +5591,28 @@ def _check_deletion_protection(F, before, after, label):
         )
 
 
+def _check_validating_admission_policy(F, before, after, label):
+    if before.get("kind") != "ValidatingAdmissionPolicy":
+        return
+    b_fp = get(before, "spec", "failurePolicy")
+    a_fp = get(after, "spec", "failurePolicy")
+    # Unset failurePolicy defaults to Ignore, so removing an explicit Fail
+    # weakens enforcement the same way as flipping it to Ignore.
+    if b_fp == "Fail" and a_fp != "Fail":
+        F.add(
+            "validating-admission-policy-failure-weakened",
+            "medium",
+            label,
+            "%s spec.failurePolicy: Fail -> %s"
+            % (label, a_fp or "unset (defaults to Ignore)"),
+            "The ValidatingAdmissionPolicy now fails open whenever a CEL "
+            "expression errors or times out, so the policy still looks "
+            "present but stops blocking invalid resources.",
+            "Keep failurePolicy: Fail for enforcing policies, or confirm "
+            "fail-open behavior is intended and monitored.",
+        )
+
+
 def _check_admission_webhooks(F, before, after, label):
     if before.get("kind") not in (
         "MutatingWebhookConfiguration",
@@ -7914,6 +7937,7 @@ def compare_pair(F, before, after):
     _check_api_priority_fairness(F, before, after, label)
     _check_deletion_protection(F, before, after, label)
     _check_admission_webhooks(F, before, after, label)
+    _check_validating_admission_policy(F, before, after, label)
     _check_apiservice(F, before, after, label)
     _check_rbac(F, before, after, label)
     _check_namespace(F, before, after, label)

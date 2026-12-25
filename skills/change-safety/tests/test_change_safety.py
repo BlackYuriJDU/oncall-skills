@@ -9847,6 +9847,62 @@ class TestSchedulerNameChange(unittest.TestCase):
         self.assertNotIn("scheduler-name-change", new_pod)
 
 
+class TestValidatingAdmissionPolicyFailurePolicy(unittest.TestCase):
+    def _policy(self, failure_policy=None, labels=None):
+        spec = {
+            "validations": [
+                {"expression": "object.spec.replicas <= 50"},
+            ],
+        }
+        if failure_policy is not None:
+            spec["failurePolicy"] = failure_policy
+        res = {
+            "apiVersion": "admissionregistration.k8s.io/v1",
+            "kind": "ValidatingAdmissionPolicy",
+            "metadata": {"name": "limit-replicas"},
+            "spec": spec,
+        }
+        if labels is not None:
+            res["metadata"]["labels"] = labels
+        return res
+
+    def test_failure_policy_weakened_flagged(self):
+        for after in (self._policy("Ignore"), self._policy()):
+            with self.subTest(after=after):
+                F, _, found = rules([self._policy("Fail")], [after])
+                self.assertIn("validating-admission-policy-failure-weakened", found)
+                item = next(
+                    i
+                    for i in F.items
+                    if i["rule"] == "validating-admission-policy-failure-weakened"
+                )
+                self.assertEqual(item["severity"], "medium")
+                self.assertEqual(
+                    item["resource"],
+                    "ValidatingAdmissionPolicy/limit-replicas",
+                )
+                self.assertIn("Fail ->", item["evidence"])
+
+    def test_safe_controls_clean(self):
+        for before, after in (
+            (self._policy("Ignore"), self._policy("Fail")),
+            (self._policy(), self._policy("Fail")),
+            (
+                self._policy("Fail"),
+                self._policy("Fail", labels={"team": "platform"}),
+            ),
+            (
+                self._policy("Ignore"),
+                self._policy("Ignore", labels={"team": "platform"}),
+            ),
+        ):
+            with self.subTest(before=before, after=after):
+                _, _, found = rules([before], [after])
+                self.assertNotIn("validating-admission-policy-failure-weakened", found)
+        _, _, added = rules([], [self._policy("Ignore")])
+        self.assertNotIn("validating-admission-policy-failure-weakened", added)
+
+
 class TestNodeNamePinning(unittest.TestCase):
     def _workload(self, node_name=None, labels=None, kind="Deployment"):
         pod = {"containers": [{"name": "web", "image": "app:1.0.0"}]}
