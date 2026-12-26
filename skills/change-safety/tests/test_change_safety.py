@@ -9903,6 +9903,61 @@ class TestValidatingAdmissionPolicyFailurePolicy(unittest.TestCase):
         self.assertNotIn("validating-admission-policy-failure-weakened", added)
 
 
+class TestValidatingAdmissionPolicyBindingDenyRemoved(unittest.TestCase):
+    RULE = "validating-admission-policy-binding-deny-removed"
+
+    def _binding(self, actions=None, labels=None):
+        spec = {"policyName": "limit-replicas"}
+        if actions is not None:
+            spec["validationActions"] = actions
+        res = {
+            "apiVersion": "admissionregistration.k8s.io/v1",
+            "kind": "ValidatingAdmissionPolicyBinding",
+            "metadata": {"name": "limit-replicas-binding"},
+            "spec": spec,
+        }
+        if labels is not None:
+            res["metadata"]["labels"] = labels
+        return res
+
+    def test_deny_removed_flagged(self):
+        for before, after in (
+            (self._binding(["Deny"]), self._binding(["Warn"])),
+            (self._binding(["Deny"]), self._binding(["Audit"])),
+            (self._binding(["Deny", "Audit"]), self._binding(["Warn", "Audit"])),
+            (self._binding(["Deny"]), self._binding([])),
+            (self._binding(["Deny"]), self._binding()),
+        ):
+            with self.subTest(before=before, after=after):
+                F, _, found = rules([before], [after])
+                self.assertIn(self.RULE, found)
+                item = next(i for i in F.items if i["rule"] == self.RULE)
+                self.assertEqual(item["severity"], "medium")
+                self.assertEqual(
+                    item["resource"],
+                    "ValidatingAdmissionPolicyBinding/limit-replicas-binding",
+                )
+                self.assertIn("validationActions", item["evidence"])
+
+    def test_safe_controls_clean(self):
+        for before, after in (
+            (self._binding(["Warn"]), self._binding(["Deny"])),
+            (self._binding(["Audit"]), self._binding(["Deny", "Audit"])),
+            (self._binding(["Deny"]), self._binding(["Deny", "Audit"])),
+            (self._binding(["Deny", "Audit"]), self._binding(["Deny"])),
+            (self._binding(["Warn"]), self._binding(["Audit"])),
+            (
+                self._binding(["Deny"]),
+                self._binding(["Deny"], labels={"team": "platform"}),
+            ),
+        ):
+            with self.subTest(before=before, after=after):
+                _, _, found = rules([before], [after])
+                self.assertNotIn(self.RULE, found)
+        _, _, added = rules([], [self._binding(["Warn"])])
+        self.assertNotIn(self.RULE, added)
+
+
 class TestHTTPRouteBackendChange(unittest.TestCase):
     def _route(self, backend_refs, labels=None):
         res = {
