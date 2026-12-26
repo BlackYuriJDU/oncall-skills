@@ -4200,6 +4200,30 @@ def _check_httproute(F, before, after, label):
         )
 
 
+def _check_grpcroute(F, before, after, label):
+    if before.get("kind") != "GRPCRoute":
+        return
+    # GRPCRoute backendRefs have the same shape as HTTPRoute's.
+    b_refs = _httproute_backends(before)
+    a_refs = _httproute_backends(after)
+    if b_refs != a_refs:
+        F.add(
+            "grpcroute-backend-change",
+            "high",
+            label,
+            "%s spec.rules backendRefs: %s -> %s"
+            % (
+                label,
+                _fmt_httproute_backends(b_refs),
+                _fmt_httproute_backends(a_refs),
+            ),
+            "GRPCRoute backendRefs changed (name, namespace, or port), "
+            "repointing gRPC traffic to different backend Services.",
+            "Verify the target Service and port exist, serve the same gRPC "
+            "methods, and are healthy before shifting Gateway traffic.",
+        )
+
+
 def _check_ingress(F, before, after, label):
     if before.get("kind") != "Ingress":
         return
@@ -7976,6 +8000,7 @@ def compare_pair(F, before, after):
     _check_service_readiness(F, before, after, label)
     _check_ingress(F, before, after, label)
     _check_httproute(F, before, after, label)
+    _check_grpcroute(F, before, after, label)
     _check_config_data(F, before, after, label)
     _check_pdb(F, before, after, label)
     _check_hpa(F, before, after, label)
