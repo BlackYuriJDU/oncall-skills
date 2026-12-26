@@ -18,7 +18,7 @@ Start with `change-safety`, the flagship. Then ask your agent:
 - *"This alert is firing. Page, watch, or noise?"*
 - *"Errors started at 14:03. Was it the deploy? Should we roll back?"*
 
-Measured results: the change-safety checker passes **217/217 published eval scenarios** (15/15 core findings, 237/237 stretch findings, **0/94 false positives** on safe controls), and **643 unit tests** run in CI. Known limits are published in [evals/EVALS.md](evals/EVALS.md). Reproduce with `python3 evals/run_evals.py`.
+Measured results: the change-safety checker passes **217/217 published eval scenarios** (15/15 core findings, 237/237 stretch findings, **0/94 false positives** on safe controls), and **648 unit tests** run in CI. Known limits are published in [evals/EVALS.md](evals/EVALS.md). Reproduce with `python3 evals/run_evals.py`.
 
 Listed in [Build with Claude](https://github.com/davepoon/buildwithclaude) and on [skills.sh](https://skills.sh/aniketatgithub/oncall-skills).
 
@@ -89,7 +89,7 @@ Prose is advice. Every skill here pairs its `SKILL.md` judgment with a determini
 
 | Skill | Use when | Executable check |
 |---|---|---|
-| [`change-safety`](skills/change-safety/SKILL.md) | Before any prod change ships | `risk_check.py` (313 named rules, blast radius, CI gate) + `rollback_check.py` (plan completeness) |
+| [`change-safety`](skills/change-safety/SKILL.md) | Before any prod change ships | `risk_check.py` (315 named rules, blast radius, CI gate) + `rollback_check.py` (plan completeness) |
 | [`alert-triage`](skills/alert-triage/SKILL.md) | An alert fires | `triage_check.py`: PAGE / WATCH / NOISE with reasons |
 | [`deploy-correlation`](skills/deploy-correlation/SKILL.md) | Regression starts, deploy suspected | `correlate.py`: window + diff-touch verdict, causation caveats |
 | [`rollback-call`](skills/rollback-call/SKILL.md) | Roll back, forward, or hold? | `rollback_decision.py`: rule trace, escalates on forward-only migrations |
