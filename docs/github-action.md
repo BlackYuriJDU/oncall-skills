@@ -56,7 +56,7 @@ e.g. to post a comment or require an approval label only on high risk.
 
 ## What it catches
 
-313 named rules over Kubernetes manifests, plan text (destructive DDL,
+315 named rules over Kubernetes manifests, plan text (destructive DDL,
 Terraform destroys), app-config diffs, and GitHub Actions workflow
 diffs (write permissions, pwn-request checkout, script injection,
 self-hosted runners on public triggers, tag-pinned actions): replicas to zero, wildcard RBAC,
