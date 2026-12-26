@@ -54,8 +54,18 @@ measured values at each release, reproducible with
   HTTPRoute `spec.rules[].backendRefs` name/namespace/port set
   changed, repointing Gateway traffic; weight-only changes stay
   clean), both by 2389400626lh-ops. Eval scenarios CS216 (danger)
-  and CS217 (safe control). 313 named rules, 217/217 eval
-  scenarios, 0/94 false positives, 643 unit tests.
+  and CS217 (safe control).
+- Change-safety rules `grpcroute-backend-change` (high, issue
+  #223, PR #225: GRPCRoute `spec.rules[].backendRefs`
+  name/namespace/port set changed, repointing gRPC Gateway
+  traffic; weight-only changes stay clean) and
+  `validating-admission-policy-binding-deny-removed` (medium,
+  issue #224, PR #226: binding `spec.validationActions` drops
+  `Deny`, so failing requests are admitted while the binding
+  still looks enforced; ValidatingAdmissionPolicyBinding is now
+  labelled cluster-scoped), both by BlackYuriJDU. 315 named
+  rules, 217/217 eval scenarios, 0/94 false positives, 648
+  unit tests.
 
 ## [0.5.2] - 2026-12-19
 
