@@ -10148,6 +10148,90 @@ class TestTLSRouteBackendChange(unittest.TestCase):
                 self.assertNotIn("tlsroute-backend-change", found)
 
 
+class TestL4RouteBackendChange(unittest.TestCase):
+    RULES = {
+        "TCPRoute": "tcproute-backend-change",
+        "UDPRoute": "udproute-backend-change",
+    }
+    OTHER_RULES = (
+        "httproute-backend-change",
+        "grpcroute-backend-change",
+        "tlsroute-backend-change",
+    )
+
+    def _route(self, kind, backend_refs, labels=None):
+        res = {
+            "apiVersion": "gateway.networking.k8s.io/v1alpha2",
+            "kind": kind,
+            "metadata": {"name": "l4", "namespace": "prod"},
+            "spec": {"rules": [{"backendRefs": backend_refs}]},
+        }
+        if labels is not None:
+            res["metadata"]["labels"] = labels
+        return res
+
+    def test_backend_ref_changes_flagged(self):
+        for kind, rule in self.RULES.items():
+            other = next(r for k, r in self.RULES.items() if k != kind)
+            base = self._route(kind, [{"name": "dns-v1", "port": 53}])
+            cases = (
+                self._route(kind, [{"name": "dns-v2", "port": 53}]),
+                self._route(
+                    kind, [{"name": "dns-v1", "namespace": "canary", "port": 53}]
+                ),
+                self._route(kind, [{"name": "dns-v1", "port": 5353}]),
+                self._route(
+                    kind,
+                    [
+                        {"name": "dns-v1", "port": 53},
+                        {"name": "dns-v2", "port": 53},
+                    ],
+                ),
+                self._route(kind, []),
+            )
+            for after in cases:
+                with self.subTest(kind=kind, after=after):
+                    F, _, found = rules([base], [after])
+                    self.assertIn(rule, found)
+                    self.assertNotIn(other, found)
+                    for other_rule in self.OTHER_RULES:
+                        self.assertNotIn(other_rule, found)
+                    item = next(i for i in F.items if i["rule"] == rule)
+                    self.assertEqual(item["severity"], "high")
+                    self.assertEqual(item["resource"], "%s/prod/l4" % kind)
+                    self.assertIn("backendRefs", item["evidence"])
+
+    def test_safe_controls_clean(self):
+        for kind, rule in self.RULES.items():
+            base = self._route(kind, [{"name": "dns-v1", "port": 53}])
+            for after in (
+                self._route(
+                    kind, [{"name": "dns-v1", "port": 53}], labels={"tier": "edge"}
+                ),
+                self._route(kind, [{"name": "dns-v1", "port": 53, "weight": 50}]),
+                self._route(kind, [{"name": "dns-v1", "port": 53}]),
+            ):
+                with self.subTest(kind=kind, after=after):
+                    _, _, found = rules([base], [after])
+                    self.assertNotIn(rule, found)
+            _, _, added = rules([], [base])
+            self.assertNotIn(rule, added)
+
+    def test_other_route_kinds_do_not_fire_l4_rules(self):
+        for kind, rule in (
+            ("HTTPRoute", "httproute-backend-change"),
+            ("GRPCRoute", "grpcroute-backend-change"),
+            ("TLSRoute", "tlsroute-backend-change"),
+        ):
+            with self.subTest(kind=kind):
+                before = self._route(kind, [{"name": "web-v1", "port": 80}])
+                after = self._route(kind, [{"name": "web-v2", "port": 80}])
+                _, _, found = rules([before], [after])
+                self.assertIn(rule, found)
+                for l4_rule in self.RULES.values():
+                    self.assertNotIn(l4_rule, found)
+
+
 class TestReferenceGrantWidened(unittest.TestCase):
     RULE = "referencegrant-widened"
 
