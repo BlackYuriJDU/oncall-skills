@@ -4306,6 +4306,85 @@ def _check_referencegrant(F, before, after, label):
         )
 
 
+_GATEWAY_FROM_RANK = {"Same": 0, "Selector": 1, "All": 2}
+
+
+def _gateway_listener_namespaces(doc):
+    """Map listener name -> (from, selector constraints) for a Gateway."""
+    out = {}
+    for listener in get(doc, "spec", "listeners") or []:
+        if not isinstance(listener, dict) or not listener.get("name"):
+            continue
+        ns = get(listener, "allowedRoutes", "namespaces") or {}
+        if not isinstance(ns, dict):
+            ns = {}
+        # The Gateway API default for allowedRoutes.namespaces.from is Same.
+        frm = ns.get("from") or "Same"
+        sel = ns.get("selector") if isinstance(ns.get("selector"), dict) else {}
+        terms = set()
+        for key, value in (sel.get("matchLabels") or {}).items():
+            terms.add(("label", str(key), str(value)))
+        for expr in sel.get("matchExpressions") or []:
+            if isinstance(expr, dict):
+                terms.add(
+                    (
+                        "expr",
+                        str(expr.get("key")),
+                        str(expr.get("operator")),
+                        tuple(sorted(str(v) for v in expr.get("values") or [])),
+                    )
+                )
+        out[str(listener["name"])] = (str(frm), terms)
+    return out
+
+
+def _fmt_selector_term(term):
+    if term[0] == "label":
+        return "%s=%s" % (term[1], term[2])
+    return "%s %s (%s)" % (term[1], term[2], ", ".join(term[3]))
+
+
+def _check_gateway_allowed_routes(F, before, after, label):
+    if before.get("kind") != "Gateway":
+        return
+    b_listeners = _gateway_listener_namespaces(before)
+    a_listeners = _gateway_listener_namespaces(after)
+    widened = []
+    for name in sorted(b_listeners):
+        if name not in a_listeners:
+            continue
+        b_from, b_terms = b_listeners[name]
+        a_from, a_terms = a_listeners[name]
+        b_rank = _GATEWAY_FROM_RANK.get(b_from)
+        a_rank = _GATEWAY_FROM_RANK.get(a_from)
+        if b_rank is None or a_rank is None:
+            continue
+        if a_rank > b_rank:
+            widened.append("listener %s from %s -> %s" % (name, b_from, a_from))
+        elif b_from == a_from == "Selector":
+            # Selector terms are ANDed: every term kept (or added) narrows or
+            # keeps the set; a term dropped or changed can admit namespaces.
+            dropped = sorted(b_terms - a_terms)
+            if dropped:
+                widened.append(
+                    "listener %s selector drops %s"
+                    % (name, "; ".join(_fmt_selector_term(t) for t in dropped))
+                )
+    if widened:
+        F.add(
+            "gateway-allowed-routes-widened",
+            "medium",
+            label,
+            "%s spec.listeners allowedRoutes.namespaces: %s"
+            % (label, "; ".join(widened)),
+            "Gateway listener allowedRoutes widened: routes from more "
+            "namespaces can attach to the listener and receive its traffic, "
+            "with no route manifest change.",
+            "Confirm every namespace the listener now admits should be able "
+            "to attach routes, or keep allowedRoutes as it was.",
+        )
+
+
 def _check_ingress(F, before, after, label):
     if before.get("kind") != "Ingress":
         return
@@ -8118,6 +8197,7 @@ def compare_pair(F, before, after):
     _check_grpcroute(F, before, after, label)
     _check_tlsroute(F, before, after, label)
     _check_referencegrant(F, before, after, label)
+    _check_gateway_allowed_routes(F, before, after, label)
     _check_config_data(F, before, after, label)
     _check_pdb(F, before, after, label)
     _check_hpa(F, before, after, label)
