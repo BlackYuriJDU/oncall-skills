@@ -66,6 +66,12 @@ measured values at each release, reproducible with
   labelled cluster-scoped), both by BlackYuriJDU. 315 named
   rules, 217/217 eval scenarios, 0/94 false positives, 648
   unit tests.
+- Change-safety rule `tlsroute-backend-change` (high, issue
+  #227, PR #229 by BlackYuriJDU: TLSRoute
+  `spec.rules[].backendRefs` name/namespace/port set changed,
+  repointing TLS passthrough Gateway traffic; weight-only
+  changes stay clean). 316 named rules, 217/217 eval
+  scenarios, 0/94 false positives, 651 unit tests.
 
 ## [0.5.2] - 2026-12-19
 
