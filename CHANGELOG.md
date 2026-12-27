@@ -72,6 +72,15 @@ measured values at each release, reproducible with
   repointing TLS passthrough Gateway traffic; weight-only
   changes stay clean). 316 named rules, 217/217 eval
   scenarios, 0/94 false positives, 651 unit tests.
+- Change-safety rule `referencegrant-widened` (medium, issue
+  #228, PR #230 by Brilliancoder: an existing ReferenceGrant
+  gaining a `spec.from` or `spec.to` entry, or a `to` name
+  dropped so every object of that kind is covered, grants other
+  namespaces cross-namespace access that was previously denied;
+  narrowing stays clean). Eval scenarios CS218 (danger, covering
+  the GRPCRoute, TLSRoute, ReferenceGrant, and policy-binding
+  rules) and CS219 (safe control). 317 named rules, 219/219 eval
+  scenarios, 0/95 false positives, 653 unit tests.
 
 ## [0.5.2] - 2026-12-19
 

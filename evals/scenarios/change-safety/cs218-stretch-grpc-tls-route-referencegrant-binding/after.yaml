@@ -1,0 +1,49 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: GRPCRoute
+metadata:
+  name: api
+  namespace: prod
+spec:
+  rules:
+    - backendRefs:
+        - name: api-v2
+          port: 50051
+---
+apiVersion: gateway.networking.k8s.io/v1alpha2
+kind: TLSRoute
+metadata:
+  name: db
+  namespace: prod
+spec:
+  hostnames:
+    - db.example.test
+  rules:
+    - backendRefs:
+        - name: db-v2
+          port: 443
+---
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: allow-api
+  namespace: prod
+spec:
+  from:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: frontend
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: partner
+  to:
+    - group: ""
+      kind: Secret
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: limit-replicas-binding
+spec:
+  policyName: limit-replicas
+  validationActions:
+    - Warn

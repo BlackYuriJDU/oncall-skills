@@ -1,0 +1,58 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: GRPCRoute
+metadata:
+  name: api
+  namespace: prod
+  labels:
+    tier: edge
+spec:
+  rules:
+    - backendRefs:
+        - name: api-v2
+          port: 50051
+          weight: 50
+---
+apiVersion: gateway.networking.k8s.io/v1alpha2
+kind: TLSRoute
+metadata:
+  name: db
+  namespace: prod
+  labels:
+    tier: edge
+spec:
+  hostnames:
+    - db.example.test
+  rules:
+    - backendRefs:
+        - name: db-v2
+          port: 443
+          weight: 50
+---
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: allow-api
+  namespace: prod
+  labels:
+    team: platform
+spec:
+  from:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: frontend
+  to:
+    - group: ""
+      kind: Secret
+      name: tls-cert
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: limit-replicas-binding
+  labels:
+    team: platform
+spec:
+  policyName: limit-replicas
+  validationActions:
+    - Deny
+    - Audit
