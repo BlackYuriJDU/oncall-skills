@@ -89,6 +89,19 @@ measured values at each release, reproducible with
   CS220 (danger) and CS221 (safe control). 319 named rules,
   221/221 eval scenarios, 0/96 false positives, 656 unit
   tests.
+- Change-safety rules `gateway-allowed-routes-widened`
+  (medium, issue #232, PR #236 by BlackYuriJDU: an existing
+  Gateway listener's `allowedRoutes.namespaces` widening to
+  `All`, from `Same` to `Selector`, or dropping a selector
+  term admits routes from more namespaces; narrowing stays
+  clean) and `gateway-listener-changed` (high, issue #234,
+  PR #237 by BlackYuriJDU: an existing listener's port,
+  protocol, or hostname set, changed, or removed, or a
+  listener removed, can break every attached route at once;
+  adding a listener beside the existing ones stays clean).
+  Eval scenarios CS222 (danger) and CS223 (safe control).
+  321 named rules, 223/223 eval scenarios, 0/98 false
+  positives, 663 unit tests.
 
 ## [0.5.2] - 2026-12-19
 
