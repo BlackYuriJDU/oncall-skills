@@ -4342,6 +4342,56 @@ def _check_referencegrant(F, before, after, label):
         )
 
 
+_GATEWAY_LISTENER_FIELDS = ("port", "protocol", "hostname")
+
+
+def _gateway_listeners(doc):
+    """Map listener name -> (port, protocol, hostname) for a Gateway."""
+    out = {}
+    for listener in get(doc, "spec", "listeners") or []:
+        if not isinstance(listener, dict) or not listener.get("name"):
+            continue
+        out[str(listener["name"])] = tuple(
+            None if listener.get(field) is None else str(listener.get(field))
+            for field in _GATEWAY_LISTENER_FIELDS
+        )
+    return out
+
+
+def _check_gateway_listeners(F, before, after, label):
+    if before.get("kind") != "Gateway":
+        return
+    b_listeners = _gateway_listeners(before)
+    a_listeners = _gateway_listeners(after)
+    changes = []
+    for name in sorted(b_listeners):
+        if name not in a_listeners:
+            changes.append("listener %s removed" % name)
+            continue
+        for field, b_val, a_val in zip(
+            _GATEWAY_LISTENER_FIELDS, b_listeners[name], a_listeners[name], strict=True
+        ):
+            if b_val != a_val:
+                changes.append(
+                    "listener %s %s %s -> %s"
+                    % (name, field, b_val or "(unset)", a_val or "(unset)")
+                )
+    if changes:
+        F.add(
+            "gateway-listener-changed",
+            "high",
+            label,
+            "%s spec.listeners: %s" % (label, "; ".join(changes)),
+            "Gateway listener port, protocol or hostname changed, or a listener "
+            "was removed: every route attached to it can stop matching or "
+            "move to a different port or protocol at once, with no route "
+            "manifest change.",
+            "Check every route whose parentRefs name this Gateway (and "
+            "sectionName/port) against the new listener, or add a new listener "
+            "beside the old one and move the routes over before removing it.",
+        )
+
+
 _GATEWAY_FROM_RANK = {"Same": 0, "Selector": 1, "All": 2}
 
 
@@ -8236,6 +8286,7 @@ def compare_pair(F, before, after):
     _check_udproute(F, before, after, label)
     _check_referencegrant(F, before, after, label)
     _check_gateway_allowed_routes(F, before, after, label)
+    _check_gateway_listeners(F, before, after, label)
     _check_config_data(F, before, after, label)
     _check_pdb(F, before, after, label)
     _check_hpa(F, before, after, label)

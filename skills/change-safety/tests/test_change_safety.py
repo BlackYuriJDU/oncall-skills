@@ -10400,6 +10400,139 @@ class TestL4RouteBackendChange(unittest.TestCase):
                     self.assertNotIn(l4_rule, found)
 
 
+class TestGatewayListenerChanged(unittest.TestCase):
+    RULE = "gateway-listener-changed"
+
+    def _listener(
+        self, name="https", port=443, protocol="HTTPS", hostname=None, **extra
+    ):
+        listener = {"name": name, "port": port, "protocol": protocol}
+        if hostname is not None:
+            listener["hostname"] = hostname
+        listener.update(extra)
+        return listener
+
+    def _gateway(self, listeners, labels=None):
+        res = {
+            "apiVersion": "gateway.networking.k8s.io/v1",
+            "kind": "Gateway",
+            "metadata": {"name": "edge", "namespace": "prod"},
+            "spec": {"gatewayClassName": "example", "listeners": listeners},
+        }
+        if labels is not None:
+            res["metadata"]["labels"] = labels
+        return res
+
+    def test_listener_changes_flagged(self):
+        base = self._gateway(
+            [
+                self._listener(hostname="www.example.test"),
+                self._listener("http", 80, "HTTP"),
+            ]
+        )
+        cases = (
+            (
+                self._listener(port=8443, hostname="www.example.test"),
+                "port 443 -> 8443",
+            ),
+            (
+                self._listener(protocol="TLS", hostname="www.example.test"),
+                "protocol HTTPS -> TLS",
+            ),
+            (
+                self._listener(hostname="api.example.test"),
+                "hostname www.example.test -> api.example.test",
+            ),
+            (self._listener(), "hostname www.example.test -> (unset)"),
+        )
+        for changed, evidence in cases:
+            with self.subTest(evidence=evidence):
+                after = self._gateway([changed, self._listener("http", 80, "HTTP")])
+                F, _, found = rules([base], [after])
+                self.assertIn(self.RULE, found)
+                item = next(f for f in F.items if f["rule"] == self.RULE)
+                self.assertEqual(item["severity"], "high")
+                self.assertEqual(item["resource"], "Gateway/prod/edge")
+                self.assertIn("listener https " + evidence, item["evidence"])
+                self.assertNotIn("listener http ", item["evidence"])
+        # A hostname set where none was set narrows the listener but still
+        # changes which routes match it.
+        unset = self._gateway([self._listener()])
+        F, _, found = rules(
+            [unset], [self._gateway([self._listener(hostname="a.example.test")])]
+        )
+        self.assertIn(self.RULE, found)
+
+    def test_removed_listener_flagged(self):
+        base = self._gateway([self._listener(), self._listener("http", 80, "HTTP")])
+        F, _, found = rules([base], [self._gateway([self._listener()])])
+        self.assertIn(self.RULE, found)
+        item = next(f for f in F.items if f["rule"] == self.RULE)
+        self.assertIn("listener http removed", item["evidence"])
+
+    def test_safe_controls_clean(self):
+        base = self._gateway(
+            [
+                self._listener(hostname="www.example.test"),
+                self._listener("http", 80, "HTTP"),
+            ]
+        )
+        for after in (
+            self._gateway(
+                [
+                    self._listener(hostname="www.example.test"),
+                    self._listener("http", 80, "HTTP"),
+                ],
+                labels={"tier": "edge"},
+            ),
+            # Reordered listeners are matched by name.
+            self._gateway(
+                [
+                    self._listener("http", 80, "HTTP"),
+                    self._listener(hostname="www.example.test"),
+                ]
+            ),
+            # A new listener beside the old ones.
+            self._gateway(
+                [
+                    self._listener(hostname="www.example.test"),
+                    self._listener("http", 80, "HTTP"),
+                    self._listener("grpc", 9443, "HTTPS"),
+                ]
+            ),
+            # allowedRoutes changes belong to another rule; tls config is not port/protocol/hostname.
+            self._gateway(
+                [
+                    self._listener(
+                        hostname="www.example.test",
+                        tls={"certificateRefs": [{"name": "www-cert-v2"}]},
+                    ),
+                    self._listener("http", 80, "HTTP"),
+                ]
+            ),
+            # Port written as a string is the same port.
+            self._gateway(
+                [
+                    self._listener(port="443", hostname="www.example.test"),
+                    self._listener("http", 80, "HTTP"),
+                ]
+            ),
+        ):
+            with self.subTest(after=after):
+                _, _, found = rules([base], [after])
+                self.assertNotIn(self.RULE, found)
+        _, _, added = rules([], [base])
+        self.assertNotIn(self.RULE, added)
+
+    def test_other_kinds_with_listeners_do_not_fire(self):
+        before = self._gateway([self._listener()])
+        before["kind"] = "ListenerSet"
+        after = self._gateway([self._listener(port=8443)])
+        after["kind"] = "ListenerSet"
+        _, _, found = rules([before], [after])
+        self.assertNotIn(self.RULE, found)
+
+
 class TestReferenceGrantWidened(unittest.TestCase):
     RULE = "referencegrant-widened"
 
