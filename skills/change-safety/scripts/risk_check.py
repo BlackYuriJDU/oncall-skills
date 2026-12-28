@@ -4249,6 +4249,42 @@ def _check_tlsroute(F, before, after, label):
         )
 
 
+def _check_l4route(F, before, after, label, kind, rule, proto):
+    if before.get("kind") != kind:
+        return
+    # TCPRoute/UDPRoute backendRefs have the same shape as HTTPRoute's.
+    b_refs = _httproute_backends(before)
+    a_refs = _httproute_backends(after)
+    if b_refs != a_refs:
+        F.add(
+            rule,
+            "high",
+            label,
+            "%s spec.rules backendRefs: %s -> %s"
+            % (
+                label,
+                _fmt_httproute_backends(b_refs),
+                _fmt_httproute_backends(a_refs),
+            ),
+            "%s backendRefs changed (name, namespace, or port), "
+            "repointing raw %s traffic to different backend Services." % (kind, proto),
+            "Verify the target Service and port exist, accept %s on that port, "
+            "and are healthy before shifting Gateway traffic." % proto,
+        )
+
+
+def _check_tcproute(F, before, after, label):
+    _check_l4route(
+        F, before, after, label, "TCPRoute", "tcproute-backend-change", "TCP"
+    )
+
+
+def _check_udproute(F, before, after, label):
+    _check_l4route(
+        F, before, after, label, "UDPRoute", "udproute-backend-change", "UDP"
+    )
+
+
 def _referencegrant_entries(doc, side):
     entries = []
     for entry in get(doc, "spec", side) or []:
@@ -8196,6 +8232,8 @@ def compare_pair(F, before, after):
     _check_httproute(F, before, after, label)
     _check_grpcroute(F, before, after, label)
     _check_tlsroute(F, before, after, label)
+    _check_tcproute(F, before, after, label)
+    _check_udproute(F, before, after, label)
     _check_referencegrant(F, before, after, label)
     _check_gateway_allowed_routes(F, before, after, label)
     _check_config_data(F, before, after, label)
