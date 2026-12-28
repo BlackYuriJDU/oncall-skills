@@ -4392,6 +4392,31 @@ def _check_gateway_listeners(F, before, after, label):
         )
 
 
+def _check_gateway_class(F, before, after, label):
+    if before.get("kind") != "Gateway":
+        return
+    b_class = get(before, "spec", "gatewayClassName")
+    a_class = get(after, "spec", "gatewayClassName")
+    b_class = None if b_class in (None, "") else str(b_class)
+    a_class = None if a_class in (None, "") else str(a_class)
+    if b_class == a_class:
+        return
+    F.add(
+        "gateway-class-change",
+        "high",
+        label,
+        "%s spec.gatewayClassName: %s -> %s"
+        % (label, b_class or "(unset)", a_class or "(unset)"),
+        "Gateway class changed, set or removed: every listener and attached "
+        "route moves to a different controller implementation (or to none, "
+        "if no controller watches the new class), with different annotation "
+        "and feature semantics and no route manifest change.",
+        "Confirm a controller accepts the new GatewayClass and supports every "
+        "listener and route feature in use, or stand up a second Gateway on "
+        "the new class and move routes over before switching this one.",
+    )
+
+
 _GATEWAY_FROM_RANK = {"Same": 0, "Selector": 1, "All": 2}
 
 
@@ -8287,6 +8312,7 @@ def compare_pair(F, before, after):
     _check_referencegrant(F, before, after, label)
     _check_gateway_allowed_routes(F, before, after, label)
     _check_gateway_listeners(F, before, after, label)
+    _check_gateway_class(F, before, after, label)
     _check_config_data(F, before, after, label)
     _check_pdb(F, before, after, label)
     _check_hpa(F, before, after, label)
