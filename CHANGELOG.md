@@ -81,6 +81,14 @@ measured values at each release, reproducible with
   the GRPCRoute, TLSRoute, ReferenceGrant, and policy-binding
   rules) and CS219 (safe control). 317 named rules, 219/219 eval
   scenarios, 0/95 false positives, 653 unit tests.
+- Change-safety rules `tcproute-backend-change` and
+  `udproute-backend-change` (high, issue #233, PR #235 by
+  BlackYuriJDU: TCPRoute/UDPRoute `spec.rules[].backendRefs`
+  name/namespace/port set changed, repointing raw L4 Gateway
+  traffic; weight-only changes stay clean). Eval scenarios
+  CS220 (danger) and CS221 (safe control). 319 named rules,
+  221/221 eval scenarios, 0/96 false positives, 656 unit
+  tests.
 
 ## [0.5.2] - 2026-12-19
 

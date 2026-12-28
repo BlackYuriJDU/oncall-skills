@@ -1,0 +1,21 @@
+apiVersion: gateway.networking.k8s.io/v1alpha2
+kind: TCPRoute
+metadata:
+  name: dns
+  namespace: prod
+spec:
+  rules:
+    - backendRefs:
+        - name: dns-v1
+          port: 53
+---
+apiVersion: gateway.networking.k8s.io/v1alpha2
+kind: UDPRoute
+metadata:
+  name: ntp
+  namespace: prod
+spec:
+  rules:
+    - backendRefs:
+        - name: ntp-v1
+          port: 123
