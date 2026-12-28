@@ -10148,6 +10148,174 @@ class TestTLSRouteBackendChange(unittest.TestCase):
                 self.assertNotIn("tlsroute-backend-change", found)
 
 
+class TestGatewayAllowedRoutesWidened(unittest.TestCase):
+    RULE = "gateway-allowed-routes-widened"
+
+    def _listener(self, name="https", frm="Same", selector=None, port=443):
+        listener = {"name": name, "port": port, "protocol": "HTTPS"}
+        namespaces = {}
+        if frm is not None:
+            namespaces["from"] = frm
+        if selector is not None:
+            namespaces["selector"] = selector
+        if namespaces:
+            listener["allowedRoutes"] = {"namespaces": namespaces}
+        return listener
+
+    def _gateway(self, listeners, labels=None):
+        res = {
+            "apiVersion": "gateway.networking.k8s.io/v1",
+            "kind": "Gateway",
+            "metadata": {"name": "edge", "namespace": "prod"},
+            "spec": {"gatewayClassName": "example", "listeners": listeners},
+        }
+        if labels is not None:
+            res["metadata"]["labels"] = labels
+        return res
+
+    SEL = {
+        "matchLabels": {"team": "web"},
+        "matchExpressions": [
+            {"key": "env", "operator": "In", "values": ["prod"]},
+        ],
+    }
+
+    def test_widening_flagged(self):
+        sel_base = self._gateway([self._listener(frm="Selector", selector=self.SEL)])
+        cases = (
+            (
+                self._gateway([self._listener(frm="Same")]),
+                self._gateway([self._listener(frm="All")]),
+            ),
+            # A missing from is the API default Same.
+            (
+                self._gateway([self._listener(frm=None)]),
+                self._gateway([self._listener(frm="All")]),
+            ),
+            (
+                self._gateway([self._listener(frm="Same")]),
+                self._gateway(
+                    [
+                        self._listener(
+                            frm="Selector", selector={"matchLabels": {"team": "web"}}
+                        )
+                    ]
+                ),
+            ),
+            (sel_base, self._gateway([self._listener(frm="All")])),
+            # Selector removed, emptied, a label dropped, an expression changed.
+            (sel_base, self._gateway([self._listener(frm="Selector")])),
+            (sel_base, self._gateway([self._listener(frm="Selector", selector={})])),
+            (
+                sel_base,
+                self._gateway(
+                    [
+                        self._listener(
+                            frm="Selector",
+                            selector={"matchExpressions": self.SEL["matchExpressions"]},
+                        )
+                    ]
+                ),
+            ),
+            (
+                sel_base,
+                self._gateway(
+                    [
+                        self._listener(
+                            frm="Selector",
+                            selector={
+                                "matchLabels": {"team": "web"},
+                                "matchExpressions": [
+                                    {
+                                        "key": "env",
+                                        "operator": "In",
+                                        "values": ["prod", "dev"],
+                                    },
+                                ],
+                            },
+                        )
+                    ]
+                ),
+            ),
+        )
+        for before, after in cases:
+            with self.subTest(before=before, after=after):
+                F, _, found = rules([before], [after])
+                self.assertIn(self.RULE, found)
+                item = next(i for i in F.items if i["rule"] == self.RULE)
+                self.assertEqual(item["severity"], "medium")
+                self.assertEqual(item["resource"], "Gateway/prod/edge")
+                self.assertIn("listener https", item["evidence"])
+
+    def test_listeners_matched_by_name(self):
+        before = self._gateway(
+            [
+                self._listener(name="http", frm="All", port=80),
+                self._listener(name="https", frm="Same"),
+            ]
+        )
+        # Reordered, and only the https listener widens.
+        after = self._gateway(
+            [
+                self._listener(name="https", frm="All"),
+                self._listener(name="http", frm="All", port=80),
+            ]
+        )
+        F, _, found = rules([before], [after])
+        self.assertIn(self.RULE, found)
+        item = next(i for i in F.items if i["rule"] == self.RULE)
+        self.assertIn("listener https from Same -> All", item["evidence"])
+        self.assertNotIn("listener http ", item["evidence"])
+        # Pure reordering is clean.
+        reordered = self._gateway(list(reversed(before["spec"]["listeners"])))
+        _, _, found = rules([before], [reordered])
+        self.assertNotIn(self.RULE, found)
+
+    def test_safe_controls_clean(self):
+        sel_base = self._gateway([self._listener(frm="Selector", selector=self.SEL)])
+        all_base = self._gateway([self._listener(frm="All")])
+        narrower_sel = dict(self.SEL, matchLabels={"team": "web", "tier": "edge"})
+        cases = (
+            # Narrowing.
+            (all_base, self._gateway([self._listener(frm="Same")])),
+            (all_base, sel_base),
+            (sel_base, self._gateway([self._listener(frm="Same")])),
+            (
+                sel_base,
+                self._gateway([self._listener(frm="Selector", selector=narrower_sel)]),
+            ),
+            # Label-only, unchanged, a missing from read as Same.
+            (
+                sel_base,
+                self._gateway(
+                    [self._listener(frm="Selector", selector=self.SEL)],
+                    labels={"tier": "edge"},
+                ),
+            ),
+            (sel_base, sel_base),
+            (
+                self._gateway([self._listener(frm=None)]),
+                self._gateway([self._listener(frm="Same")]),
+            ),
+            # A newly added listener (Same or All) on an existing Gateway.
+            (
+                sel_base,
+                self._gateway(
+                    [
+                        self._listener(frm="Selector", selector=self.SEL),
+                        self._listener(name="admin", frm="Same", port=8443),
+                    ]
+                ),
+            ),
+        )
+        for before, after in cases:
+            with self.subTest(before=before, after=after):
+                _, _, found = rules([before], [after])
+                self.assertNotIn(self.RULE, found)
+        _, _, added = rules([], [all_base])
+        self.assertNotIn(self.RULE, added)
+
+
 class TestL4RouteBackendChange(unittest.TestCase):
     RULES = {
         "TCPRoute": "tcproute-backend-change",
