@@ -30,7 +30,7 @@ tree against `HEAD`) and runs the change-safety checker over it:
 321 named rules over Kubernetes manifests, plan text (destructive
 DDL, Terraform destroys), app-config diffs, and GitHub Actions
 workflow diffs. Accuracy is published, not promised: 223/223 eval
-scenarios, 0/98 false positives on safe controls — see
+scenarios, 0/97 false positives on safe controls — see
 [evals/EVALS.md](../evals/EVALS.md).
 
 Example failure output:

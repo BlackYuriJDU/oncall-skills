@@ -100,7 +100,7 @@ measured values at each release, reproducible with
   listener removed, can break every attached route at once;
   adding a listener beside the existing ones stays clean).
   Eval scenarios CS222 (danger) and CS223 (safe control).
-  321 named rules, 223/223 eval scenarios, 0/98 false
+  321 named rules, 223/223 eval scenarios, 0/97 false
   positives, 663 unit tests.
 
 ## [0.5.2] - 2026-12-19
