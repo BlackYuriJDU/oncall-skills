@@ -10664,6 +10664,89 @@ class TestReferenceGrantWidened(unittest.TestCase):
         self.assertNotIn(self.RULE, added)
 
 
+class TestBackendTLSValidationWeakened(unittest.TestCase):
+    RULE = "backend-tls-validation-weakened"
+
+    def _ref(self, name):
+        return {"group": "", "kind": "ConfigMap", "name": name}
+
+    def _policy(
+        self, hostname="api.example.test", refs=("ca-a",), system=False, labels=None
+    ):
+        validation = {}
+        if hostname is not None:
+            validation["hostname"] = hostname
+        if refs:
+            validation["caCertificateRefs"] = [self._ref(r) for r in refs]
+        if system:
+            validation["wellKnownCACertificates"] = "System"
+        res = {
+            "apiVersion": "gateway.networking.k8s.io/v1",
+            "kind": "BackendTLSPolicy",
+            "metadata": {"name": "api-tls", "namespace": "prod"},
+            "spec": {
+                "targetRefs": [{"group": "", "kind": "Service", "name": "api"}],
+                "validation": validation,
+            },
+        }
+        if labels is not None:
+            res["metadata"]["labels"] = labels
+        return res
+
+    def test_weakening_flagged(self):
+        base = self._policy(refs=("ca-a", "ca-b"))
+        cases = (
+            (
+                self._policy(hostname="other.example.test", refs=("ca-a", "ca-b")),
+                "validation.hostname api.example.test -> other.example.test",
+            ),
+            (
+                self._policy(hostname=None, refs=("ca-a", "ca-b")),
+                "validation.hostname api.example.test -> (unset)",
+            ),
+            (
+                self._policy(refs=("ca-a",)),
+                "caCertificateRefs entry ConfigMap/ca-b removed",
+            ),
+            (
+                self._policy(refs=(), system=True),
+                "validation switched to wellKnownCACertificates: System",
+            ),
+        )
+        for after, evidence in cases:
+            with self.subTest(evidence=evidence):
+                F, _, found = rules([base], [after])
+                self.assertIn(self.RULE, found)
+                item = next(f for f in F.items if f["rule"] == self.RULE)
+                self.assertEqual(item["severity"], "medium")
+                self.assertEqual(item["resource"], "BackendTLSPolicy/prod/api-tls")
+                self.assertIn(evidence, item["evidence"])
+
+    def test_safe_controls_clean(self):
+        base = self._policy()
+        for before, after in (
+            (base, self._policy(labels={"team": "api"})),
+            (base, self._policy()),
+            # Adding a CA ref narrows nothing it trusted before.
+            (base, self._policy(refs=("ca-a", "ca-b"))),
+            # Moving from system roots to pinned CA refs tightens trust.
+            (self._policy(refs=(), system=True), base),
+        ):
+            with self.subTest(after=after):
+                _, _, found = rules([before], [after])
+                self.assertNotIn(self.RULE, found)
+        _, _, added = rules([], [base])
+        self.assertNotIn(self.RULE, added)
+
+    def test_other_kinds_do_not_fire(self):
+        before = self._policy()
+        before["kind"] = "ClientTLSPolicy"
+        after = self._policy(hostname="other.example.test", refs=())
+        after["kind"] = "ClientTLSPolicy"
+        _, _, found = rules([before], [after])
+        self.assertNotIn(self.RULE, found)
+
+
 class TestNodeNamePinning(unittest.TestCase):
     def _workload(self, node_name=None, labels=None, kind="Deployment"):
         pod = {"containers": [{"name": "web", "image": "app:1.0.0"}]}
