@@ -102,6 +102,20 @@ measured values at each release, reproducible with
   Eval scenarios CS222 (danger) and CS223 (safe control).
   321 named rules, 223/223 eval scenarios, 0/97 false
   positives, 663 unit tests.
+- Change-safety rules `gateway-class-change` (high, issue
+  #238, PR #240 by BlackYuriJDU: an existing Gateway's
+  `spec.gatewayClassName` changed, removed, or set where none
+  was set hands every listener and attached route to a
+  different controller implementation, or to none) and
+  `backend-tls-validation-weakened` (medium, issue #239,
+  PR #241 by BlackYuriJDU: a BackendTLSPolicy
+  `spec.validation.hostname` change, a `caCertificateRefs`
+  entry removed, or a switch from pinned CA refs to
+  `wellKnownCACertificates: System` repoints backend TLS
+  trust; adding a CA ref and switching from System to pinned
+  refs stay clean). Eval scenarios CS224 (danger) and CS225
+  (safe control). 323 named rules, 225/225 eval scenarios,
+  0/98 false positives, 670 unit tests.
 
 ## [0.5.2] - 2026-12-19
 

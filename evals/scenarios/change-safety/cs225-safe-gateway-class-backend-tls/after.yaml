@@ -1,0 +1,39 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: edge
+  namespace: prod
+  labels:
+    tier: edge
+spec:
+  gatewayClassName: example
+  listeners:
+    - name: https
+      port: 443
+      protocol: HTTPS
+      hostname: www.example.test
+      allowedRoutes:
+        namespaces:
+          from: Same
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: BackendTLSPolicy
+metadata:
+  name: api-tls
+  namespace: prod
+  labels:
+    tier: edge
+spec:
+  targetRefs:
+    - group: ""
+      kind: Service
+      name: api
+  validation:
+    hostname: api.example.test
+    caCertificateRefs:
+      - group: ""
+        kind: ConfigMap
+        name: ca-a
+      - group: ""
+        kind: ConfigMap
+        name: ca-b
