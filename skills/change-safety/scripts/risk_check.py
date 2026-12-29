@@ -4342,6 +4342,55 @@ def _check_referencegrant(F, before, after, label):
         )
 
 
+def _backend_tls_ca_refs(doc):
+    """Set of (group, kind, name) CA certificate refs in a BackendTLSPolicy."""
+    out = set()
+    for ref in get(doc, "spec", "validation", "caCertificateRefs") or []:
+        if not isinstance(ref, dict) or not ref.get("name"):
+            continue
+        out.add(
+            (str(ref.get("group") or ""), str(ref.get("kind") or ""), str(ref["name"]))
+        )
+    return out
+
+
+def _check_backend_tls_validation(F, before, after, label):
+    if before.get("kind") != "BackendTLSPolicy":
+        return
+    b_host = get(before, "spec", "validation", "hostname")
+    a_host = get(after, "spec", "validation", "hostname")
+    b_refs = _backend_tls_ca_refs(before)
+    a_refs = _backend_tls_ca_refs(after)
+    changes = []
+    if (b_host or None) != (a_host or None):
+        changes.append(
+            "validation.hostname %s -> %s" % (b_host or "(unset)", a_host or "(unset)")
+        )
+    for group, kind, name in sorted(b_refs - a_refs):
+        changes.append(
+            "caCertificateRefs entry %s removed"
+            % "/".join(part for part in (group, kind, name) if part)
+        )
+    b_system = get(before, "spec", "validation", "wellKnownCACertificates")
+    a_system = get(after, "spec", "validation", "wellKnownCACertificates")
+    if b_refs and a_system == "System" and b_system != "System":
+        changes.append("validation switched to wellKnownCACertificates: System")
+    if changes:
+        F.add(
+            "backend-tls-validation-weakened",
+            "medium",
+            label,
+            "%s spec.validation: %s" % (label, "; ".join(changes)),
+            "BackendTLSPolicy validation hostname changed, a pinned CA ref was "
+            "removed, or validation moved to system roots: trust silently "
+            "repoints to a different CA bundle, so a backend that should fail "
+            "TLS validation can start passing.",
+            "Confirm the backend's certificate chains to the remaining or new "
+            "trust anchors for the expected hostname, or keep the pinned CA "
+            "refs and hostname until the backend certificate is rotated.",
+        )
+
+
 _GATEWAY_LISTENER_FIELDS = ("port", "protocol", "hostname")
 
 
@@ -8310,6 +8359,7 @@ def compare_pair(F, before, after):
     _check_tcproute(F, before, after, label)
     _check_udproute(F, before, after, label)
     _check_referencegrant(F, before, after, label)
+    _check_backend_tls_validation(F, before, after, label)
     _check_gateway_allowed_routes(F, before, after, label)
     _check_gateway_listeners(F, before, after, label)
     _check_gateway_class(F, before, after, label)
