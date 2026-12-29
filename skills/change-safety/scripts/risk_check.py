@@ -4441,6 +4441,61 @@ def _check_gateway_listeners(F, before, after, label):
         )
 
 
+def _listenerset_parent(doc):
+    """(namespace, name) of a ListenerSet's spec.parentRef, or None."""
+    ref = get(doc, "spec", "parentRef")
+    if not isinstance(ref, dict) or not ref.get("name"):
+        return None
+    # A parentRef without a namespace points at the ListenerSet's own one.
+    ns = ref.get("namespace") or res_id(doc)[1]
+    return str(ns), str(ref["name"])
+
+
+def _check_listenerset_listeners(F, before, after, label):
+    if before.get("kind") != "ListenerSet":
+        return
+    b_listeners = _gateway_listeners(before)
+    a_listeners = _gateway_listeners(after)
+    changes = []
+    b_parent = _listenerset_parent(before)
+    a_parent = _listenerset_parent(after)
+    if b_parent != a_parent:
+        changes.append(
+            "parentRef %s -> %s"
+            % (
+                "/".join(b_parent) if b_parent else "(unset)",
+                "/".join(a_parent) if a_parent else "(unset)",
+            )
+        )
+    for name in sorted(b_listeners):
+        if name not in a_listeners:
+            changes.append("listener %s removed" % name)
+            continue
+        for field, b_val, a_val in zip(
+            _GATEWAY_LISTENER_FIELDS, b_listeners[name], a_listeners[name], strict=True
+        ):
+            if b_val != a_val:
+                changes.append(
+                    "listener %s %s %s -> %s"
+                    % (name, field, b_val or "(unset)", a_val or "(unset)")
+                )
+    if changes:
+        F.add(
+            "listenerset-listener-changed",
+            "high",
+            label,
+            "%s spec: %s" % (label, "; ".join(changes)),
+            "ListenerSet listener port, protocol or hostname changed, a listener "
+            "was removed, or the set was moved to a different parent Gateway: "
+            "every route attached through those listeners can stop matching or "
+            "move at once, with no route manifest change.",
+            "Check every route whose parentRefs name this ListenerSet (and "
+            "sectionName/port) against the new listeners and parent, or add new "
+            "listeners beside the old ones and move the routes over before "
+            "removing them.",
+        )
+
+
 def _check_gateway_class(F, before, after, label):
     if before.get("kind") != "Gateway":
         return
@@ -8362,6 +8417,7 @@ def compare_pair(F, before, after):
     _check_backend_tls_validation(F, before, after, label)
     _check_gateway_allowed_routes(F, before, after, label)
     _check_gateway_listeners(F, before, after, label)
+    _check_listenerset_listeners(F, before, after, label)
     _check_gateway_class(F, before, after, label)
     _check_config_data(F, before, after, label)
     _check_pdb(F, before, after, label)
