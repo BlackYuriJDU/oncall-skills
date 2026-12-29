@@ -10598,6 +10598,76 @@ class TestGatewayClassChange(unittest.TestCase):
         self.assertNotIn(self.RULE, found)
 
 
+class TestGatewayClassControllerChange(unittest.TestCase):
+    RULE = "gatewayclass-controller-change"
+
+    def _gatewayclass(self, controller="example.com/gateway", labels=None):
+        res = {
+            "apiVersion": "gateway.networking.k8s.io/v1",
+            "kind": "GatewayClass",
+            "metadata": {"name": "example"},
+            "spec": {},
+        }
+        if controller is not None:
+            res["spec"]["controllerName"] = controller
+        if labels is not None:
+            res["metadata"]["labels"] = labels
+        return res
+
+    def test_controller_changes_flagged(self):
+        cases = (
+            (
+                "example.com/gateway",
+                "other.io/gateway",
+                "example.com/gateway -> other.io/gateway",
+            ),
+            ("example.com/gateway", None, "example.com/gateway -> (unset)"),
+            ("example.com/gateway", "", "example.com/gateway -> (unset)"),
+            # Setting a controller where none was set hands every Gateway
+            # on the class to whichever controller watches that name.
+            (None, "example.com/gateway", "(unset) -> example.com/gateway"),
+        )
+        for b_ctrl, a_ctrl, evidence in cases:
+            with self.subTest(evidence=evidence):
+                F, _, found = rules(
+                    [self._gatewayclass(b_ctrl)], [self._gatewayclass(a_ctrl)]
+                )
+                self.assertIn(self.RULE, found)
+                item = next(f for f in F.items if f["rule"] == self.RULE)
+                self.assertEqual(item["severity"], "high")
+                # GatewayClass is cluster-scoped: no namespace in the label.
+                self.assertEqual(item["resource"], "GatewayClass/example")
+                self.assertIn("spec.controllerName: " + evidence, item["evidence"])
+
+    def test_safe_controls_clean(self):
+        base = self._gatewayclass()
+        for after in (
+            self._gatewayclass(labels={"tier": "edge"}),
+            self._gatewayclass(),
+        ):
+            with self.subTest(after=after):
+                _, _, found = rules([base], [after])
+                self.assertNotIn(self.RULE, found)
+        _, _, added = rules([], [base])
+        self.assertNotIn(self.RULE, added)
+        # Unset before and after, written as missing or empty.
+        _, _, found = rules([self._gatewayclass(None)], [self._gatewayclass("")])
+        self.assertNotIn(self.RULE, found)
+
+    def test_other_kinds_with_controller_name_do_not_fire(self):
+        before = self._gatewayclass()
+        before["kind"] = "IngressClass"
+        after = self._gatewayclass("other.io/gateway")
+        after["kind"] = "IngressClass"
+        _, _, found = rules([before], [after])
+        self.assertNotIn(self.RULE, found)
+        _, _, found = rules(
+            [self._gatewayclass()], [self._gatewayclass("other.io/gateway")]
+        )
+        self.assertNotIn("gateway-class-change", found)
+        self.assertNotIn("ingressclass-controller-change", found)
+
+
 class TestReferenceGrantWidened(unittest.TestCase):
     RULE = "referencegrant-widened"
 
