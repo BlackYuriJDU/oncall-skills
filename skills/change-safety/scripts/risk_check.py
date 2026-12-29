@@ -4391,6 +4391,63 @@ def _check_backend_tls_validation(F, before, after, label):
         )
 
 
+def _backend_tls_target_refs(doc):
+    """Set of (group, kind, name, sectionName) target refs in a BackendTLSPolicy."""
+    out = set()
+    for ref in get(doc, "spec", "targetRefs") or []:
+        if not isinstance(ref, dict) or not ref.get("name"):
+            continue
+        out.add(
+            (
+                str(ref.get("group") or ""),
+                str(ref.get("kind") or ""),
+                str(ref["name"]),
+                str(ref.get("sectionName") or ""),
+            )
+        )
+    return out
+
+
+def _backend_tls_target_text(ref):
+    group, kind, name, section = ref
+    text = "/".join(part for part in (group, kind, name) if part)
+    return "%s:%s" % (text, section) if section else text
+
+
+def _check_backend_tls_targets(F, before, after, label):
+    if before.get("kind") != "BackendTLSPolicy":
+        return
+    b_refs = _backend_tls_target_refs(before)
+    a_refs = _backend_tls_target_refs(after)
+    removed = sorted(b_refs - a_refs)
+    # Adding a target beside the existing ones keeps every old backend
+    # validated and only widens where the policy applies, so it stays
+    # clean on its own. Removing, renaming or repointing an entry fires.
+    if not removed:
+        return
+    changes = [
+        "targetRefs entry %s removed" % _backend_tls_target_text(ref) for ref in removed
+    ]
+    changes += [
+        "targetRefs entry %s added" % _backend_tls_target_text(ref)
+        for ref in sorted(a_refs - b_refs)
+    ]
+    F.add(
+        "backend-tls-target-change",
+        "medium",
+        label,
+        "%s spec.targetRefs: %s" % (label, "; ".join(changes)),
+        "BackendTLSPolicy targets removed, renamed or repointed: the old "
+        "backend Service loses its pinned TLS validation, and any new target "
+        "picks up a hostname and CA trust written for a different service, "
+        "which can break its connections or validate it against the wrong "
+        "hostname.",
+        "Give each backend Service its own BackendTLSPolicy with its own "
+        "hostname and CA refs, or confirm the moved validation matches the "
+        "new target's certificate before switching.",
+    )
+
+
 _GATEWAY_LISTENER_FIELDS = ("port", "protocol", "hostname")
 
 
@@ -8360,6 +8417,7 @@ def compare_pair(F, before, after):
     _check_udproute(F, before, after, label)
     _check_referencegrant(F, before, after, label)
     _check_backend_tls_validation(F, before, after, label)
+    _check_backend_tls_targets(F, before, after, label)
     _check_gateway_allowed_routes(F, before, after, label)
     _check_gateway_listeners(F, before, after, label)
     _check_gateway_class(F, before, after, label)
