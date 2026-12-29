@@ -10533,6 +10533,71 @@ class TestGatewayListenerChanged(unittest.TestCase):
         self.assertNotIn(self.RULE, found)
 
 
+class TestGatewayClassChange(unittest.TestCase):
+    RULE = "gateway-class-change"
+
+    def _gateway(self, class_name="example", labels=None):
+        res = {
+            "apiVersion": "gateway.networking.k8s.io/v1",
+            "kind": "Gateway",
+            "metadata": {"name": "edge", "namespace": "prod"},
+            "spec": {
+                "listeners": [{"name": "https", "port": 443, "protocol": "HTTPS"}]
+            },
+        }
+        if class_name is not None:
+            res["spec"]["gatewayClassName"] = class_name
+        if labels is not None:
+            res["metadata"]["labels"] = labels
+        return res
+
+    def test_class_changes_flagged(self):
+        cases = (
+            ("example", "other", "example -> other"),
+            ("example", None, "example -> (unset)"),
+            ("example", "", "example -> (unset)"),
+            # Setting a class where none was set hands the Gateway to
+            # whichever controller watches that class, so it fires too.
+            (None, "example", "(unset) -> example"),
+        )
+        for b_class, a_class, evidence in cases:
+            with self.subTest(evidence=evidence):
+                F, _, found = rules([self._gateway(b_class)], [self._gateway(a_class)])
+                self.assertIn(self.RULE, found)
+                item = next(f for f in F.items if f["rule"] == self.RULE)
+                self.assertEqual(item["severity"], "high")
+                self.assertEqual(item["resource"], "Gateway/prod/edge")
+                self.assertIn("spec.gatewayClassName: " + evidence, item["evidence"])
+
+    def test_safe_controls_clean(self):
+        base = self._gateway()
+        for after in (
+            self._gateway(labels={"tier": "edge"}),
+            self._gateway(),
+        ):
+            with self.subTest(after=after):
+                _, _, found = rules([base], [after])
+                self.assertNotIn(self.RULE, found)
+        _, _, added = rules([], [base])
+        self.assertNotIn(self.RULE, added)
+        # Unset before and after, written as missing or empty.
+        _, _, found = rules([self._gateway(None)], [self._gateway("")])
+        self.assertNotIn(self.RULE, found)
+
+    def test_other_rules_do_not_fire_on_class_change(self):
+        _, _, found = rules([self._gateway()], [self._gateway("other")])
+        self.assertNotIn("gateway-listener-changed", found)
+        self.assertNotIn("gateway-allowed-routes-widened", found)
+
+    def test_other_kinds_with_class_name_do_not_fire(self):
+        before = self._gateway()
+        before["kind"] = "ListenerSet"
+        after = self._gateway("other")
+        after["kind"] = "ListenerSet"
+        _, _, found = rules([before], [after])
+        self.assertNotIn(self.RULE, found)
+
+
 class TestReferenceGrantWidened(unittest.TestCase):
     RULE = "referencegrant-widened"
 
