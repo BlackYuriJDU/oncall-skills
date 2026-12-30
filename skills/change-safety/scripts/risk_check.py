@@ -4647,9 +4647,12 @@ def _fmt_selector_term(term):
     return "%s %s (%s)" % (term[1], term[2], ", ".join(term[3]))
 
 
-def _check_gateway_allowed_routes(F, before, after, label):
-    if before.get("kind") != "Gateway":
-        return
+def _allowed_routes_widened(before, after):
+    """Listeners (matched by name) whose allowedRoutes.namespaces widen.
+
+    Shared by Gateway and ListenerSet, whose listeners carry the same
+    allowedRoutes field.
+    """
     b_listeners = _gateway_listener_namespaces(before)
     a_listeners = _gateway_listener_namespaces(after)
     widened = []
@@ -4673,6 +4676,13 @@ def _check_gateway_allowed_routes(F, before, after, label):
                     "listener %s selector drops %s"
                     % (name, "; ".join(_fmt_selector_term(t) for t in dropped))
                 )
+    return widened
+
+
+def _check_gateway_allowed_routes(F, before, after, label):
+    if before.get("kind") != "Gateway":
+        return
+    widened = _allowed_routes_widened(before, after)
     if widened:
         F.add(
             "gateway-allowed-routes-widened",
@@ -4683,6 +4693,25 @@ def _check_gateway_allowed_routes(F, before, after, label):
             "Gateway listener allowedRoutes widened: routes from more "
             "namespaces can attach to the listener and receive its traffic, "
             "with no route manifest change.",
+            "Confirm every namespace the listener now admits should be able "
+            "to attach routes, or keep allowedRoutes as it was.",
+        )
+
+
+def _check_listenerset_allowed_routes(F, before, after, label):
+    if before.get("kind") != "ListenerSet":
+        return
+    widened = _allowed_routes_widened(before, after)
+    if widened:
+        F.add(
+            "listenerset-allowed-routes-widened",
+            "medium",
+            label,
+            "%s spec.listeners allowedRoutes.namespaces: %s"
+            % (label, "; ".join(widened)),
+            "ListenerSet listener allowedRoutes widened: routes from more "
+            "namespaces can attach through the listener and receive its "
+            "traffic on the parent Gateway, with no route manifest change.",
             "Confirm every namespace the listener now admits should be able "
             "to attach routes, or keep allowedRoutes as it was.",
         )
@@ -8507,6 +8536,7 @@ def compare_pair(F, before, after):
     _check_gateway_allowed_routes(F, before, after, label)
     _check_gateway_listeners(F, before, after, label)
     _check_listenerset_listeners(F, before, after, label)
+    _check_listenerset_allowed_routes(F, before, after, label)
     _check_gateway_class(F, before, after, label)
     _check_gatewayclass_controller(F, before, after, label)
     _check_config_data(F, before, after, label)
