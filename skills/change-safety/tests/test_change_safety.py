@@ -10533,6 +10533,131 @@ class TestGatewayListenerChanged(unittest.TestCase):
         self.assertNotIn(self.RULE, found)
 
 
+class TestListenerSetListenerChanged(unittest.TestCase):
+    RULE = "listenerset-listener-changed"
+
+    def _listener(self, name="https", port=443, protocol="HTTPS", hostname=None):
+        listener = {"name": name, "port": port, "protocol": protocol}
+        if hostname is not None:
+            listener["hostname"] = hostname
+        return listener
+
+    def _set(self, listeners=None, parent=None, labels=None):
+        if listeners is None:
+            listeners = [self._listener(hostname="a.example.test")]
+        if parent is None:
+            parent = {"name": "edge"}
+        res = {
+            "apiVersion": "gateway.networking.x-k8s.io/v1alpha1",
+            "kind": "ListenerSet",
+            "metadata": {"name": "team-a", "namespace": "prod"},
+            "spec": {"parentRef": parent, "listeners": listeners},
+        }
+        if labels is not None:
+            res["metadata"]["labels"] = labels
+        return res
+
+    def test_listener_changes_flagged(self):
+        base = self._set(
+            [
+                self._listener(hostname="a.example.test"),
+                self._listener("http", 80, "HTTP"),
+            ]
+        )
+        cases = (
+            (
+                self._set(
+                    [
+                        self._listener(port=8443, hostname="a.example.test"),
+                        self._listener("http", 80, "HTTP"),
+                    ]
+                ),
+                "listener https port 443 -> 8443",
+            ),
+            (
+                self._set(
+                    [
+                        self._listener(protocol="TLS", hostname="a.example.test"),
+                        self._listener("http", 80, "HTTP"),
+                    ]
+                ),
+                "listener https protocol HTTPS -> TLS",
+            ),
+            (
+                self._set([self._listener(), self._listener("http", 80, "HTTP")]),
+                "listener https hostname a.example.test -> (unset)",
+            ),
+            (
+                self._set(
+                    [
+                        self._listener(hostname="a.example.test"),
+                        self._listener("http", 80, "HTTP", hostname="b.example.test"),
+                    ]
+                ),
+                "listener http hostname (unset) -> b.example.test",
+            ),
+            (
+                self._set([self._listener(hostname="a.example.test")]),
+                "listener http removed",
+            ),
+            (
+                self._set(base["spec"]["listeners"], parent={"name": "edge-v2"}),
+                "parentRef prod/edge -> prod/edge-v2",
+            ),
+            (
+                self._set(
+                    base["spec"]["listeners"],
+                    parent={"name": "edge", "namespace": "infra"},
+                ),
+                "parentRef prod/edge -> infra/edge",
+            ),
+        )
+        for after, evidence in cases:
+            with self.subTest(evidence=evidence):
+                F, _, found = rules([base], [after])
+                self.assertIn(self.RULE, found)
+                item = next(f for f in F.items if f["rule"] == self.RULE)
+                self.assertEqual(item["severity"], "high")
+                self.assertEqual(item["resource"], "ListenerSet/prod/team-a")
+                self.assertIn(evidence, item["evidence"])
+
+    def test_safe_controls_clean(self):
+        listeners = [
+            self._listener(hostname="a.example.test"),
+            self._listener("http", 80, "HTTP"),
+        ]
+        base = self._set(listeners)
+        for after in (
+            self._set(listeners, labels={"team": "a"}),
+            self._set(listeners),
+            # Listener reordering.
+            self._set(list(reversed(listeners))),
+            # A newly added listener.
+            self._set(listeners + [self._listener("admin", 9443, "HTTPS")]),
+            # The parent's namespace written out explicitly.
+            self._set(listeners, parent={"name": "edge", "namespace": "prod"}),
+        ):
+            with self.subTest(after=after):
+                _, _, found = rules([base], [after])
+                self.assertNotIn(self.RULE, found)
+        _, _, added = rules([], [base])
+        self.assertNotIn(self.RULE, added)
+
+    def test_gateway_rule_does_not_fire_on_listenerset(self):
+        _, _, found = rules([self._set()], [self._set([self._listener(port=8443)])])
+        self.assertIn(self.RULE, found)
+        self.assertNotIn("gateway-listener-changed", found)
+
+    def test_gateway_does_not_fire_this_rule(self):
+        before = self._set()
+        before["kind"] = "Gateway"
+        after = self._set([self._listener(port=8443)])
+        after["kind"] = "Gateway"
+        _, _, found = rules([before], [after])
+        self.assertIn("gateway-listener-changed", found)
+        self.assertNotIn(self.RULE, found)
+
+
 class TestGatewayClassChange(unittest.TestCase):
     RULE = "gateway-class-change"
 
