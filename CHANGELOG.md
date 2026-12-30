@@ -116,6 +116,22 @@ measured values at each release, reproducible with
   refs stay clean). Eval scenarios CS224 (danger) and CS225
   (safe control). 323 named rules, 225/225 eval scenarios,
   0/98 false positives, 670 unit tests.
+- Change-safety rules `gatewayclass-controller-change` (high,
+  issue #242, PR #246 by BlackYuriJDU: an existing GatewayClass's
+  `spec.controllerName` changed, removed, or set where none was
+  set hands every Gateway on the class to a different controller
+  implementation, or to none), `listenerset-listener-changed`
+  (high, issue #243, PR #248 by BlackYuriJDU: a ListenerSet
+  listener port/protocol/hostname change, a listener removed, or
+  `spec.parentRef` moved to another Gateway), and
+  `backend-tls-target-change` (medium, issue #245, PR #247 by
+  BlackYuriJDU: a BackendTLSPolicy `spec.targetRefs` entry
+  removed, renamed or repointed drops pinned TLS validation from
+  the old backend; adding a target beside the existing ones stays
+  clean). GatewayClass is now labelled cluster-scoped. Eval
+  scenarios CS226 (danger) and CS227 (safe control). 326 named
+  rules, 227/227 eval scenarios, 0/99 false positives, 681 unit
+  tests.
 
 ## [0.5.2] - 2026-12-19
 
