@@ -12,9 +12,12 @@ kind: ListenerSet
 metadata:
   name: team-a
   namespace: prod
+  labels:
+    tier: edge
 spec:
   parentRef:
     name: edge
+    namespace: prod
   listeners:
     - name: https
       port: 443
@@ -29,6 +32,8 @@ kind: BackendTLSPolicy
 metadata:
   name: api-tls
   namespace: prod
+  labels:
+    tier: edge
 spec:
   targetRefs:
     - group: ""
@@ -37,9 +42,6 @@ spec:
     - group: ""
       kind: Service
       name: web
-    - group: ""
-      kind: Service
-      name: admin
   validation:
     hostname: api.example.test
     caCertificateRefs:

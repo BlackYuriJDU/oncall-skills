@@ -29,9 +29,6 @@ spec:
     - group: ""
       kind: Service
       name: api
-    - group: ""
-      kind: Service
-      name: web
   validation:
     hostname: api.example.test
     caCertificateRefs:
