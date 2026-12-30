@@ -358,6 +358,7 @@ CLUSTER_SCOPED = {
     "ValidatingAdmissionPolicyBinding",
     "PriorityClass",
     "IngressClass",
+    "GatewayClass",
     "RuntimeClass",
     "FlowSchema",
     "PriorityLevelConfiguration",
@@ -4466,6 +4467,36 @@ def _check_gateway_class(F, before, after, label):
     )
 
 
+def _check_gatewayclass_controller(F, before, after, label):
+    if before.get("kind") != "GatewayClass":
+        return
+    # spec.controllerName is required and immutable in the API, so a
+    # different value reaches the cluster as a delete and re-create:
+    # every Gateway on the class moves to another controller (or to
+    # none, if nothing watches that name). A name set where none was
+    # set fires too: it hands the class to whichever controller
+    # watches that name.
+    b_controller = get(before, "spec", "controllerName")
+    a_controller = get(after, "spec", "controllerName")
+    b_controller = None if b_controller in (None, "") else str(b_controller)
+    a_controller = None if a_controller in (None, "") else str(a_controller)
+    if b_controller == a_controller:
+        return
+    F.add(
+        "gatewayclass-controller-change",
+        "high",
+        label,
+        "%s spec.controllerName: %s -> %s"
+        % (label, b_controller or "(unset)", a_controller or "(unset)"),
+        "GatewayClass controller changed, set or removed: every Gateway on "
+        "this class moves to a different controller implementation (or to "
+        "none, if nothing watches the new name), with different annotation "
+        "and feature semantics and no Gateway manifest change.",
+        "Create a new GatewayClass for the new controller and move Gateways "
+        "to it one by one instead of repointing the class in place.",
+    )
+
+
 _GATEWAY_FROM_RANK = {"Same": 0, "Selector": 1, "All": 2}
 
 
@@ -8363,6 +8394,7 @@ def compare_pair(F, before, after):
     _check_gateway_allowed_routes(F, before, after, label)
     _check_gateway_listeners(F, before, after, label)
     _check_gateway_class(F, before, after, label)
+    _check_gatewayclass_controller(F, before, after, label)
     _check_config_data(F, before, after, label)
     _check_pdb(F, before, after, label)
     _check_hpa(F, before, after, label)
