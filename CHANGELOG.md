@@ -120,18 +120,20 @@ measured values at each release, reproducible with
   issue #242, PR #246 by BlackYuriJDU: an existing GatewayClass's
   `spec.controllerName` changed, removed, or set where none was
   set hands every Gateway on the class to a different controller
-  implementation, or to none), `listenerset-listener-changed`
-  (high, issue #243, PR #248 by BlackYuriJDU: a ListenerSet
-  listener port/protocol/hostname change, a listener removed, or
-  `spec.parentRef` moved to another Gateway), and
-  `backend-tls-target-change` (medium, issue #245, PR #247 by
-  BlackYuriJDU: a BackendTLSPolicy `spec.targetRefs` entry
-  removed, renamed or repointed drops pinned TLS validation from
-  the old backend; adding a target beside the existing ones stays
-  clean). GatewayClass is now labelled cluster-scoped. Eval
-  scenarios CS226 (danger) and CS227 (safe control). 326 named
-  rules, 227/227 eval scenarios, 0/99 false positives, 681 unit
-  tests.
+  implementation, or to none; GatewayClass is now labelled
+  cluster-scoped), `backend-tls-target-change` (medium, issue
+  #245, PR #247 by BlackYuriJDU: a BackendTLSPolicy
+  `spec.targetRefs` entry removed, renamed, or repointed moves
+  pinned TLS validation off the old backend; adding a target
+  beside existing ones stays clean), and
+  `listenerset-listener-changed` (high, issue #243, PR #248 by
+  BlackYuriJDU: an existing ListenerSet listener's port,
+  protocol, or hostname changed, a listener removed, or
+  `spec.parentRef` repointed can break every route attached
+  through those listeners; adding a listener stays clean).
+  Eval scenarios CS226 (danger) and CS227 (safe control).
+  326 named rules, 227/227 eval scenarios, 0/99 false
+  positives, 681 unit tests.
 
 ## [0.5.2] - 2026-12-19
 

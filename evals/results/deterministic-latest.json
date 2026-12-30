@@ -1,6 +1,6 @@
 {
   "eval_type": "deterministic-check",
-  "generated_at": "2026-12-30T01:33:12Z",
+  "generated_at": "2026-12-30T01:36:27Z",
   "checker": "skills/change-safety/scripts/risk_check.py",
   "checker_present": true,
   "status": "measured",
@@ -3014,7 +3014,7 @@
     },
     {
       "id": "CS226",
-      "title": "GatewayClass controller repointed, ListenerSet port moved, BackendTLS target removed",
+      "title": "GatewayClass controller switched, ListenerSet port moved, BackendTLS target renamed",
       "kind": "danger",
       "scope": "stretch",
       "category": "gateway",
@@ -3042,7 +3042,7 @@
     },
     {
       "id": "CS227",
-      "title": "Safe: GatewayClass label, ListenerSet listener added, BackendTLS target added",
+      "title": "Safe: GatewayClass controller unchanged, ListenerSet listener and BackendTLS target added",
       "kind": "safe",
       "scope": "stretch",
       "category": "safe-control",
