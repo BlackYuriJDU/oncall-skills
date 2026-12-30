@@ -10882,6 +10882,109 @@ class TestBackendTLSValidationWeakened(unittest.TestCase):
         self.assertNotIn(self.RULE, found)
 
 
+class TestBackendTLSTargetChange(unittest.TestCase):
+    RULE = "backend-tls-target-change"
+
+    def _target(self, name, section=None):
+        ref = {"group": "", "kind": "Service", "name": name}
+        if section is not None:
+            ref["sectionName"] = section
+        return ref
+
+    def _policy(self, targets=None, labels=None):
+        if targets is None:
+            targets = [self._target("api")]
+        res = {
+            "apiVersion": "gateway.networking.k8s.io/v1",
+            "kind": "BackendTLSPolicy",
+            "metadata": {"name": "api-tls", "namespace": "prod"},
+            "spec": {
+                "targetRefs": targets,
+                "validation": {
+                    "hostname": "api.example.test",
+                    "caCertificateRefs": [
+                        {"group": "", "kind": "ConfigMap", "name": "ca-a"}
+                    ],
+                },
+            },
+        }
+        if labels is not None:
+            res["metadata"]["labels"] = labels
+        return res
+
+    def test_target_changes_flagged(self):
+        base = self._policy([self._target("api"), self._target("web")])
+        cases = (
+            # Removed.
+            (
+                self._policy([self._target("api")]),
+                ["targetRefs entry Service/web removed"],
+            ),
+            # Renamed / repointed to another Service.
+            (
+                self._policy([self._target("api"), self._target("web-v2")]),
+                [
+                    "targetRefs entry Service/web removed",
+                    "targetRefs entry Service/web-v2 added",
+                ],
+            ),
+            # Repointed to one port of the same Service.
+            (
+                self._policy([self._target("api"), self._target("web", "https")]),
+                [
+                    "targetRefs entry Service/web removed",
+                    "targetRefs entry Service/web:https added",
+                ],
+            ),
+        )
+        for after, evidence in cases:
+            with self.subTest(evidence=evidence):
+                F, _, found = rules([base], [after])
+                self.assertIn(self.RULE, found)
+                item = next(f for f in F.items if f["rule"] == self.RULE)
+                self.assertEqual(item["severity"], "medium")
+                self.assertEqual(item["resource"], "BackendTLSPolicy/prod/api-tls")
+                for text in evidence:
+                    self.assertIn(text, item["evidence"])
+
+    def test_safe_controls_clean(self):
+        base = self._policy([self._target("api"), self._target("web")])
+        for after in (
+            self._policy(
+                [self._target("api"), self._target("web")], labels={"team": "api"}
+            ),
+            self._policy([self._target("api"), self._target("web")]),
+            # Reordering targetRefs changes nothing.
+            self._policy([self._target("web"), self._target("api")]),
+            # Adding a target beside the existing ones keeps every old
+            # backend validated and only widens where the policy applies.
+            self._policy(
+                [self._target("api"), self._target("web"), self._target("admin")]
+            ),
+        ):
+            with self.subTest(after=after):
+                _, _, found = rules([base], [after])
+                self.assertNotIn(self.RULE, found)
+        _, _, added = rules([], [base])
+        self.assertNotIn(self.RULE, added)
+
+    def test_validation_rule_does_not_fire_on_target_change(self):
+        _, _, found = rules(
+            [self._policy([self._target("api")])],
+            [self._policy([self._target("api-v2")])],
+        )
+        self.assertIn(self.RULE, found)
+        self.assertNotIn("backend-tls-validation-weakened", found)
+
+    def test_other_kinds_with_target_refs_do_not_fire(self):
+        before = self._policy([self._target("api")])
+        before["kind"] = "HTTPRoute"
+        after = self._policy([self._target("api-v2")])
+        after["kind"] = "HTTPRoute"
+        _, _, found = rules([before], [after])
+        self.assertNotIn(self.RULE, found)
+
+
 class TestNodeNamePinning(unittest.TestCase):
     def _workload(self, node_name=None, labels=None, kind="Deployment"):
         pod = {"containers": [{"name": "web", "image": "app:1.0.0"}]}
